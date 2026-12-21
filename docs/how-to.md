@@ -63,8 +63,8 @@ The provider will not overwrite it. Edit the rule's comment in the Control D das
 
 ## Remove a leftover `external-dns` folder
 
-Earlier versions created an `external-dns` folder per profile. The current version never reads or writes folders, and
-the API has no known folder delete, so remove any leftover folder in the Control D dashboard (operator action).
+Earlier versions created an `external-dns` folder per profile. The current version never reads or writes folders, so
+remove any leftover folder in the Control D dashboard (deleting a folder also deletes its rules).
 Rules placed inside it by hand take the folder's action, not their own.
 
 ## Run the live smoke test

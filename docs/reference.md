@@ -116,5 +116,6 @@ Verified live (one account, `go test -tags live`, DoH queries against the profil
 
 Not verified:
 
-- Whether POSTing a hostname that already has a rule overwrites it. The provider checks first and refuses.
+- Whether a POST can overwrite a top-level rule. A hostname with a rule in a folder is refused (verified live:
+  `400`, code `40003`), and the provider treats that as a collision.
 - Whether a hand-made rule can carry an IPv6 `via`; the provider would read it as `AAAA`.

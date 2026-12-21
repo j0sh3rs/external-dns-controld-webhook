@@ -328,7 +328,15 @@ func (p *Provider) applyOne(ctx context.Context, k ruleKey, e *edit, existing ma
 		collisionsSkipped.WithLabelValues(k.profile).Inc()
 		log.Warnf("controld: profile %s: %s already has a rule whose comment is not %q; leaving it untouched", k.profile, k.host, p.cfg.OwnerComment)
 	case actCreate:
-		return p.api.CreateRule(ctx, k.profile, act.rule)
+		err := p.api.CreateRule(ctx, k.profile, act.rule)
+		// Only here: after a recreate's delete the same answer means our record is gone.
+		var ae *controld.APIError
+		if errors.As(err, &ae) && ae.RuleExists() {
+			collisionsSkipped.WithLabelValues(k.profile).Inc()
+			log.Warnf("controld: profile %s: %s already has a rule outside the top level (a folder); leaving it untouched", k.profile, k.host)
+			return nil
+		}
+		return err
 	case actModify:
 		return p.api.ModifyRule(ctx, k.profile, act.rule)
 	case actRecreate:

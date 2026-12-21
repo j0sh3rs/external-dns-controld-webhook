@@ -58,7 +58,9 @@ type Profile struct {
 
 // APIError is a non-successful API response.
 type APIError struct {
-	Status  int
+	Status int
+	// Code is Control D's own error number, zero if the response carried none.
+	Code    int
 	Message string
 	// RetryAfter is the Retry-After header of a throttled response, if any.
 	RetryAfter string
@@ -73,6 +75,9 @@ func (e *APIError) Error() string {
 
 // RateLimited reports a 429, after which further requests in the same sync would only be throttled too.
 func (e *APIError) RateLimited() bool { return e.Status == http.StatusTooManyRequests }
+
+// RuleExists reports a create for a hostname that already has a rule, possibly in a folder.
+func (e *APIError) RuleExists() bool { return e.Status == http.StatusBadRequest && e.Code == 40003 }
 
 // Temporary reports whether retrying on a later sync may succeed.
 func (e *APIError) Temporary() bool {
@@ -102,6 +107,7 @@ type envelope struct {
 	Body    json.RawMessage `json:"body"`
 	Error   *struct {
 		Message string `json:"message"`
+		Code    int    `json:"code"`
 	} `json:"error"`
 }
 
@@ -140,7 +146,11 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 		if len(msg) > 256 {
 			msg = msg[:256]
 		}
-		return &APIError{Status: resp.StatusCode, Message: msg, RetryAfter: resp.Header.Get("Retry-After")}
+		apiErr := &APIError{Status: resp.StatusCode, Message: msg, RetryAfter: resp.Header.Get("Retry-After")}
+		if jsonErr == nil && env.Error != nil {
+			apiErr.Code = env.Error.Code
+		}
+		return apiErr
 	}
 	if out == nil {
 		return nil
