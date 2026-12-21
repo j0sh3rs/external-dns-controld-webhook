@@ -57,11 +57,19 @@ type Profile struct {
 type APIError struct {
 	Status  int
 	Message string
+	// RetryAfter is the Retry-After header of a throttled response, if any.
+	RetryAfter string
 }
 
 func (e *APIError) Error() string {
+	if e.RetryAfter != "" {
+		return fmt.Sprintf("controld api: status %d (retry after %s): %s", e.Status, e.RetryAfter, e.Message)
+	}
 	return fmt.Sprintf("controld api: status %d: %s", e.Status, e.Message)
 }
+
+// RateLimited reports a 429, after which further requests in the same sync would only be throttled too.
+func (e *APIError) RateLimited() bool { return e.Status == http.StatusTooManyRequests }
 
 // Temporary reports whether retrying on a later sync may succeed.
 func (e *APIError) Temporary() bool {
@@ -122,7 +130,7 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 		if len(msg) > 256 {
 			msg = msg[:256]
 		}
-		return &APIError{Status: resp.StatusCode, Message: msg}
+		return &APIError{Status: resp.StatusCode, Message: msg, RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	if out == nil || jsonErr != nil {
 		return nil

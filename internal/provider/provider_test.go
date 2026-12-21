@@ -246,6 +246,22 @@ func TestAPIErrorClassification(t *testing.T) {
 	assert.NotErrorIs(t, err, extprovider.SoftError)
 }
 
+// A throttled sync must stop after the first 429 instead of hammering the API
+// with the remaining hostnames, and still surface as a retryable soft error.
+func TestRateLimitStopsTheSync(t *testing.T) {
+	m := newMock(t, "p1")
+	p := newProvider(t, m, Config{})
+	m.failStatus = http.StatusTooManyRequests
+
+	err := p.ApplyChanges(context.Background(), create(
+		profEp("p1", "a.example.com", "A", "1.1.1.1"),
+		profEp("p1", "b.example.com", "A", "2.2.2.2"),
+		profEp("p1", "c.example.com", "A", "3.3.3.3"),
+	))
+	require.ErrorIs(t, err, extprovider.SoftError)
+	assert.Len(t, m.writes(), 1, "only the first write may reach the API")
+}
+
 // A mismatch between Records and AdjustEndpoints (via vs via_v6, case, trailing
 // dot, SetIdentifier) would rewrite the same rule on every sync.
 func TestSyncIsIdempotent(t *testing.T) {

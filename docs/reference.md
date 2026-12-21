@@ -61,7 +61,9 @@ See [explanation](explanation-ownership.md).
 
 The webhook answers any provider error with HTTP 500, which ExternalDNS treats as retryable. Permanent problems
 (unknown profile, revoked token) are retried every sync, not fatal. `429` and `5xx` from Control D are classified
-retryable; rule limits and rate limits are otherwise not handled. Hostname collisions are warnings, not errors.
+retryable. After a `429` the webhook stops writing for that sync (the next sync retries the rest) and logs the
+`Retry-After` value. Rate limits and the rule limit are not documented by Control D; the webhook does no backoff
+beyond that. Hostname collisions are warnings, not errors.
 
 ## Control D API used
 
@@ -77,6 +79,9 @@ retryable; rule limits and rate limits are otherwise not handled. Hostname colli
 
 Verified live (one account, `go test -tags live`, DoH queries against the profile resolver):
 
+- The rule list endpoint is not paginated: the documented parameters are only the profile and folder, and
+  `page`, `limit`, `per_page` and `offset` query parameters are ignored (19 rules returned either way). One list call
+  returns every rule.
 - Create, update, partial delete and full delete of A+AAAA; `via_v6` and `comment` read back.
 - Wildcard create, read back and delete by hostname.
 - Root SPOOF rules resolve to the configured IP, including RFC1918 addresses.
