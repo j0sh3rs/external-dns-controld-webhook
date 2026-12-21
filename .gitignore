@@ -1,0 +1,3 @@
+/external-dns-controld-webhook
+*.test
+.env

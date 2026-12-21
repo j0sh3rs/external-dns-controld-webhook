@@ -1,0 +1,88 @@
+# Reference
+
+## Environment variables
+
+| Variable                    | Default                    | Meaning                                                                 |
+| --------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| `CONTROLD_API_TOKEN`        | required                   | API token with write access. Environment only, never logged.            |
+| `CONTROLD_API_URL`          | `https://api.controld.com` | API base URL                                                            |
+| `CONTROLD_PROFILES`         | all profiles on account    | Allow-list of profile IDs the webhook may manage                        |
+| `CONTROLD_DEFAULT_PROFILES` | none                       | Profiles for endpoints without the annotation                           |
+| `CONTROLD_OWNER_COMMENT`    | `managed by external-dns`  | Rule comment marking managed rules (max 64 chars, exact match)          |
+| `CONTROLD_DOMAIN_FILTER`    | none                       | Comma-separated domains the webhook may manage                          |
+| `WEBHOOK_LISTEN`            | `127.0.0.1:8888`           | Webhook address. Use `0.0.0.0:8888` only if another pod calls it.       |
+| `HEALTH_LISTEN`             | `:8080`                    | `GET /healthz` address                                                  |
+
+The process exits at startup if `CONTROLD_API_TOKEN` is empty.
+
+## ExternalDNS settings
+
+| Setting             | Required value | Why                                                        |
+| ------------------- | -------------- | ---------------------------------------------------------- |
+| `--registry`        | `noop`         | Control D has no TXT rules; ownership is the rule comment  |
+| `--policy`          | `sync`         | Needed for deletes (`upsert-only` never removes rules)     |
+| `provider.name`     | `webhook`      |                                                            |
+
+## Annotation
+
+`external-dns.kubernetes.io/webhook-controld-profiles: "<id>[,<id>...]"` selects profiles for that resource.
+IDs are the `PK` values from `GET /profiles`.
+
+The prefix is ExternalDNS's annotation prefix (`--annotation-prefix`, default `external-dns.kubernetes.io/`).
+ExternalDNS releases before v0.22.0 used `external-dns.alpha.kubernetes.io/`; newer ones ignore that prefix unless run
+with `--enable-legacy-annotation-prefix`. An ignored annotation is silent: the endpoint falls back to
+`CONTROLD_DEFAULT_PROFILES`, or is skipped if that is unset.
+
+## Record mapping
+
+Every record is a root **SPOOF** rule (`do=2`, `status=1`) whose comment is `CONTROLD_OWNER_COMMENT`.
+
+| ExternalDNS record | Rule field        |
+| ------------------ | ----------------- |
+| `A`                | `via` (IPv4)      |
+| `AAAA`             | `via_v6`          |
+| `CNAME`            | `via` (hostname)  |
+
+- Profiles are modelled as ExternalDNS `SetIdentifier`s.
+- One rule per hostname per profile, so one target per record type. Extra targets are dropped with a warning.
+- `CNAME` cannot coexist with `A`/`AAAA` on the same hostname.
+- TTLs are ignored. `TXT` and other types are skipped.
+- Wildcard hostnames (`*.example.com`) are supported.
+- Removing only the A or only the AAAA target recreates the rule (delete then create, not atomic) because the API
+  rejects an empty `via` and ignores an omitted field on update.
+
+## Ownership
+
+Managed = root rule with comment exactly equal to `CONTROLD_OWNER_COMMENT`. Only those are listed, updated or deleted.
+A hostname that has a rule with a different comment is skipped with a warning; the sync does not fail.
+See [explanation](explanation-ownership.md).
+
+## Errors
+
+The webhook answers any provider error with HTTP 500, which ExternalDNS treats as retryable. Permanent problems
+(unknown profile, revoked token) are retried every sync, not fatal. `429` and `5xx` from Control D are classified
+retryable; rule limits and rate limits are otherwise not handled. Hostname collisions are warnings, not errors.
+
+## Control D API used
+
+| Call                                     | Purpose                          |
+| ---------------------------------------- | -------------------------------- |
+| `GET /profiles`                          | List profiles                    |
+| `GET /profiles/{id}/rules/{folder}`      | List rules (root is folder `0`)  |
+| `POST /profiles/{id}/rules`              | Create rule                      |
+| `PUT /profiles/{id}/rules`               | Update rule                      |
+| `DELETE /profiles/{id}/rules/{hostname}` | Delete rule (wildcards too)      |
+
+## Verification status
+
+Verified live (one account, `go test -tags live`, DoH queries against the profile resolver):
+
+- Create, update, partial delete and full delete of A+AAAA; `via_v6` and `comment` read back.
+- Wildcard create, read back and delete by hostname.
+- Root SPOOF rules resolve to the configured IP, including RFC1918 addresses.
+- A rule inside a folder resolves to the **folder's** action, not its own. A BYPASS folder returned an empty answer.
+
+Not verified:
+
+- Whether POSTing a hostname that already has a rule overwrites it. The provider checks first and refuses.
+- Whether a hand-made rule can carry an IPv6 `via`; the provider would read it as `AAAA`.

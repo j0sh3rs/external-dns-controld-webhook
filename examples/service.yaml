@@ -1,0 +1,14 @@
+# Publishes app.example.com -> 10.0.0.20 in the default profile (or the annotated one).
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  annotations:
+    external-dns.kubernetes.io/hostname: app.example.com
+    external-dns.kubernetes.io/target: 10.0.0.20
+    external-dns.kubernetes.io/webhook-controld-profiles: "abc1234x"
+spec:
+  type: ClusterIP
+  selector: { app: app }
+  ports:
+    - port: 80

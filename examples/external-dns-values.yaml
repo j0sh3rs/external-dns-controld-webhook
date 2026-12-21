@@ -1,0 +1,25 @@
+# helm upgrade --install external-dns external-dns/external-dns -n external-dns -f external-dns-values.yaml
+provider:
+  name: webhook
+  webhook:
+    image:
+      repository: ghcr.io/j0sh3rs/external-dns-controld-webhook
+      tag: "0.1.0" # pin a released version (no leading "v"); replace with the release you deploy
+    env:
+      - name: CONTROLD_API_TOKEN
+        valueFrom:
+          secretKeyRef: { name: controld, key: api-token }
+      - name: CONTROLD_DEFAULT_PROFILES
+        value: "abc1234x"
+      - name: CONTROLD_DOMAIN_FILTER
+        value: "example.com"
+    livenessProbe:
+      httpGet: { path: /healthz, port: 8080 }
+extraArgs:
+  - --registry=noop
+  - --policy=sync
+sources:
+  - service
+  - ingress
+domainFilters:
+  - example.com

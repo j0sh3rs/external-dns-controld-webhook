@@ -1,0 +1,37 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build ./... && go vet ./... && go test -race ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: webhook import boundary
+        run: |
+          bad=$(go list -deps ./... | grep -E '^(k8s\.io/client-go|k8s\.io/api/|k8s\.io/apimachinery/pkg/apis|sigs\.k8s\.io/controller-runtime|sigs\.k8s\.io/external-dns/(source|pkg/apis|pkg/events))(/|$)' || true)
+          [ -z "$bad" ] || { echo "$bad"; exit 1; }
+      - name: image builds
+        run: docker build -t webhook:ci .
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest

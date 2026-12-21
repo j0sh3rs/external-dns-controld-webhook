@@ -1,0 +1,43 @@
+/*
+Copyright 2026 j0sh3rs.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// Package server exposes a provider over the ExternalDNS webhook HTTP contract.
+package server
+
+import (
+	"net/http"
+
+	"sigs.k8s.io/external-dns/provider"
+	"sigs.k8s.io/external-dns/provider/webhook/api"
+)
+
+// WebhookHandler serves negotiate (/), /records and /adjustendpoints.
+func WebhookHandler(p provider.Provider) http.Handler {
+	ws := &api.WebhookServer{Provider: p, MaxBodySize: 4 << 20}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", ws.NegotiateHandler)
+	mux.HandleFunc(api.UrlRecords, ws.RecordsHandler)
+	mux.HandleFunc(api.UrlAdjustEndpoints, ws.AdjustEndpointsHandler)
+	return mux
+}
+
+// HealthHandler serves /healthz for kubelet probes, kept off the webhook port
+// so the webhook can stay bound to localhost.
+func HealthHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	return mux
+}

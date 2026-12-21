@@ -1,0 +1,17 @@
+# One hostname, written to two profiles. Wildcards work the same way (*.apps.example.com).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+  annotations:
+    external-dns.kubernetes.io/target: 10.0.0.20
+    external-dns.kubernetes.io/webhook-controld-profiles: "abc1234x,def5678y"
+spec:
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: app, port: { number: 80 } }
