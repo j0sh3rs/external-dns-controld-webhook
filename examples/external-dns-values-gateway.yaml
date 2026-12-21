@@ -27,8 +27,10 @@ provider:
 extraArgs:
   - --registry=noop
   - --policy=sync
-  # Only routes attached to the internal Gateway: public names stay out of Control D.
+  # Only routes attached to the internal Gateway: public names stay out of Control D. Gateway names repeat across
+  # namespaces, so set both flags to match your Gateway.
   - --gateway-name=internal
+  - --gateway-namespace=gateway
 sources:
   - gateway-httproute
 domainFilters:

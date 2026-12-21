@@ -30,7 +30,7 @@ unset every instance reads every profile, and with the same comment each deletes
 ## Publish internal Gateway API routes only
 
 Use [examples/external-dns-values-gateway.yaml](../examples/external-dns-values-gateway.yaml) with
-[examples/httproute.yaml](../examples/httproute.yaml). `--gateway-name` limits the instance to your internal Gateway,
+[examples/httproute.yaml](../examples/httproute.yaml). `--gateway-name` and `--gateway-namespace` limit the instance to your internal Gateway,
 and a list in `CONTROLD_DEFAULT_PROFILES` publishes each name to every profile in it.
 
 ## A record never appears
