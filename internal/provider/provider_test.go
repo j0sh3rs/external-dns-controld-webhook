@@ -250,6 +250,39 @@ func TestRecreateRetriesAFailedCreateOnce(t *testing.T) {
 	})
 }
 
+// A change reconcile rejects must not leave a partial write behind.
+func TestRejectedChangeWritesNothing(t *testing.T) {
+	m := newMock(t, "p1")
+	p := newProvider(t, m, Config{})
+	err := p.ApplyChanges(context.Background(), create(profEp("p1", "a.example.com", "A", "1.1.1.1"), profEp("p1", "a.example.com", "CNAME", "x.example.net")))
+	require.Error(t, err)
+	assert.Empty(t, m.writes())
+	assert.Empty(t, m.profiles["p1"].rules)
+}
+
+// A 429 on the create half of a recreate must still stop the sync, or a throttled
+// account would be hit with every remaining recreate.
+func TestRateLimitedRecreateStopsTheSync(t *testing.T) {
+	m := newMock(t, "p1")
+	m.profiles["p1"].rules["a.example.com"] = owned("1.1.1.1", "fd00::1")
+	m.profiles["p1"].rules["b.example.com"] = owned("2.2.2.2", "fd00::2")
+	m.failWrite(http.MethodPost, http.StatusTooManyRequests, always)
+	p := newProvider(t, m, Config{})
+	p.sleep = func(context.Context, time.Duration) error { return nil }
+
+	err := p.ApplyChanges(context.Background(), &plan.Changes{Delete: []*endpoint.Endpoint{
+		profEp("p1", "a.example.com", "A", "1.1.1.1"), profEp("p1", "b.example.com", "A", "2.2.2.2"),
+	}})
+	require.Error(t, err)
+	assert.Equal(t, []string{"DELETE", "POST", "POST"}, func() (out []string) {
+		for _, w := range m.writes() {
+			out = append(out, w.Method)
+		}
+		return
+	}(), "the second hostname must not be touched")
+	assert.Contains(t, m.profiles["p1"].rules, "b.example.com")
+}
+
 func TestTXTChangesNeverReachControlD(t *testing.T) {
 	m := newMock(t, "p1")
 	p := newProvider(t, m, Config{})
