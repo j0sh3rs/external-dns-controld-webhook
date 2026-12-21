@@ -20,6 +20,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
@@ -203,6 +204,74 @@ func TestUpdateAndPartialDeleteKeepSiblingRecordType(t *testing.T) {
 	assert.Equal(t, http.MethodDelete, last.Method)
 }
 
+// Clearing a field forces delete-then-create; between the calls the hostname is
+// unspoofed, so a failed create is retried once and a final failure stays visible.
+func TestRecreateRetriesAFailedCreateOnce(t *testing.T) {
+	clearA := func(t *testing.T, m *mockControlD, waits *[]time.Duration) error {
+		m.profiles["p1"].rules["a.example.com"] = owned("1.1.1.1", "fd00::1")
+		p := newProvider(t, m, Config{})
+		p.sleep = func(_ context.Context, d time.Duration) error { *waits = append(*waits, d); return nil }
+		return p.ApplyChanges(context.Background(), &plan.Changes{Delete: []*endpoint.Endpoint{profEp("p1", "a.example.com", "A", "1.1.1.1")}})
+	}
+	methods := func(m *mockControlD) []string {
+		var out []string
+		for _, w := range m.writes() {
+			out = append(out, w.Method)
+		}
+		return out
+	}
+
+	t.Run("a transient create failure is retried", func(t *testing.T) {
+		m := newMock(t, "p1")
+		m.failWrite(http.MethodPost, http.StatusBadGateway, 1)
+		var waits []time.Duration
+		require.NoError(t, clearA(t, m, &waits))
+		assert.Equal(t, []string{"DELETE", "POST", "POST"}, methods(m))
+		assert.Equal(t, owned("", "fd00::1"), m.profiles["p1"].rules["a.example.com"])
+		assert.Equal(t, []time.Duration{time.Second}, waits)
+	})
+
+	t.Run("two failures are counted and reported as soft", func(t *testing.T) {
+		m := newMock(t, "p1")
+		m.failWrite(http.MethodPost, http.StatusBadGateway, 2)
+		before := testutil.ToFloat64(recreateFailed.WithLabelValues("p1"))
+		var waits []time.Duration
+		err := clearA(t, m, &waits)
+		require.ErrorIs(t, err, extprovider.SoftError)
+		assert.NotContains(t, m.profiles["p1"].rules, "a.example.com")
+		assert.InDelta(t, before+1, testutil.ToFloat64(recreateFailed.WithLabelValues("p1")), 0)
+	})
+
+	t.Run("Retry-After is honoured up to the cap", func(t *testing.T) {
+		m := newMock(t, "p1")
+		m.failWrite(http.MethodPost, http.StatusTooManyRequests, 1)
+		m.fail.retryAfter = "300"
+		var waits []time.Duration
+		require.NoError(t, clearA(t, m, &waits))
+		assert.Equal(t, []time.Duration{maxRetryWait}, waits)
+	})
+
+	t.Run("a rejected create is not retried", func(t *testing.T) {
+		m := newMock(t, "p1")
+		m.failWrite(http.MethodPost, http.StatusBadRequest, always)
+		var waits []time.Duration
+		require.Error(t, clearA(t, m, &waits))
+		assert.Equal(t, []string{"DELETE", "POST"}, methods(m))
+		assert.Empty(t, waits)
+	})
+
+	t.Run("a failed delete attempts no create", func(t *testing.T) {
+		m := newMock(t, "p1")
+		m.failWrite(http.MethodDelete, http.StatusBadGateway, always)
+		before := testutil.ToFloat64(recreateFailed.WithLabelValues("p1"))
+		var waits []time.Duration
+		require.Error(t, clearA(t, m, &waits))
+		assert.Equal(t, []string{"DELETE"}, methods(m))
+		assert.Equal(t, owned("1.1.1.1", "fd00::1"), m.profiles["p1"].rules["a.example.com"])
+		assert.InDelta(t, before, testutil.ToFloat64(recreateFailed.WithLabelValues("p1")), 0)
+	})
+}
+
 func TestCNAMETypeChange(t *testing.T) {
 	m := newMock(t, "p1")
 	m.profiles["p1"].rules["a.example.com"] = owned("1.1.1.1", "")
@@ -240,12 +309,12 @@ func TestAPIErrorClassification(t *testing.T) {
 	p := newProvider(t, m, Config{})
 	a := profEp("p1", "a.example.com", "A", "1.1.1.1")
 
-	m.failStatus = http.StatusBadGateway
+	m.failWrite("", http.StatusBadGateway, always)
 	err := p.ApplyChanges(context.Background(), create(a))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, extprovider.SoftError)
 
-	m.failStatus = http.StatusBadRequest
+	m.failWrite("", http.StatusBadRequest, always)
 	err = p.ApplyChanges(context.Background(), create(a))
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, extprovider.SoftError)
@@ -256,7 +325,7 @@ func TestAPIErrorClassification(t *testing.T) {
 func TestRateLimitStopsTheSync(t *testing.T) {
 	m := newMock(t, "p1")
 	p := newProvider(t, m, Config{})
-	m.failStatus = http.StatusTooManyRequests
+	m.failWrite("", http.StatusTooManyRequests, always)
 
 	err := p.ApplyChanges(context.Background(), create(
 		profEp("p1", "a.example.com", "A", "1.1.1.1"),

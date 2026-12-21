@@ -29,7 +29,9 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -52,6 +54,16 @@ var collisionsSkipped = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "controld_collisions_skipped_total",
 	Help: "Hostnames skipped because a rule with a different owner comment already exists.",
 }, []string{"profile"})
+
+// recreateFailed counts rules deleted but not recreated: until the next sync the
+// hostname is unspoofed and resolves upstream.
+var recreateFailed = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "controld_recreate_failed_total",
+	Help: "Rules deleted to clear a field whose recreation failed, leaving the hostname without a rule until the next sync.",
+}, []string{"profile"})
+
+// maxRetryWait caps how long a recreate waits on Retry-After; a sync must not stall on it.
+const maxRetryWait = 5 * time.Second
 
 // Ready reports whether the Control D API accepts the token.
 func (p *Provider) Ready(ctx context.Context) error {
@@ -77,13 +89,15 @@ type Provider struct {
 	extprovider.BaseProvider
 	api *controld.Client
 	cfg Config
+	// sleep is replaced in tests so the recreate retry does not wait.
+	sleep func(context.Context, time.Duration) error
 }
 
 func New(api *controld.Client, cfg Config) (*Provider, error) {
 	if cfg.OwnerComment == "" || len(cfg.OwnerComment) > 64 {
 		return nil, errors.New("owner comment must be 1-64 characters: it is the ownership boundary for managed rules")
 	}
-	return &Provider{api: api, cfg: cfg}, nil
+	return &Provider{api: api, cfg: cfg, sleep: sleep}, nil
 }
 
 func (p *Provider) GetDomainFilter() endpoint.DomainFilterInterface {
@@ -325,14 +339,60 @@ func (p *Provider) applyOne(ctx context.Context, k ruleKey, e *edit, existing ma
 		// The API rejects an empty via and ignores an omitted one on PUT, so a
 		// field can only be cleared by recreating the rule (verified live).
 		if (cur.Via != "" && rule.Via == "") || (cur.ViaV6 != "" && rule.ViaV6 == "") {
-			if err := p.api.DeleteRule(ctx, k.profile, cur.Hostname); err != nil {
-				return err
-			}
-			return p.api.CreateRule(ctx, k.profile, rule)
+			return p.recreate(ctx, k.profile, cur.Hostname, rule)
 		}
 		return p.api.ModifyRule(ctx, k.profile, rule)
 	}
 	return p.api.CreateRule(ctx, k.profile, rule)
+}
+
+// recreate replaces a rule by delete then create, which the API forces when a field
+// must be cleared. Between the calls the hostname is unspoofed, so a failed create
+// is retried once (after Retry-After, capped) and a final failure is counted and
+// reported as soft: the next sync sees no rule and creates it.
+func (p *Provider) recreate(ctx context.Context, profile, host string, rule controld.Rule) error {
+	if err := p.api.DeleteRule(ctx, profile, host); err != nil {
+		return err
+	}
+	err := p.api.CreateRule(ctx, profile, rule)
+	if err != nil && ctx.Err() == nil && retryable(err) {
+		if p.sleep(ctx, retryDelay(err)) == nil {
+			err = p.api.CreateRule(ctx, profile, rule)
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	recreateFailed.WithLabelValues(profile).Inc()
+	log.Errorf("controld: profile %s: deleted the rule for %s but could not recreate it: %v; the next sync retries", profile, host, err)
+	return extprovider.NewSoftError(fmt.Errorf("rule for %s deleted but not recreated: %w", host, err))
+}
+
+// retryable is true for transport failures and temporary API errors, not 4xx.
+func retryable(err error) bool {
+	var ae *controld.APIError
+	return !errors.As(err, &ae) || ae.Temporary()
+}
+
+func retryDelay(err error) time.Duration {
+	var ae *controld.APIError
+	if errors.As(err, &ae) {
+		if s, convErr := strconv.Atoi(ae.RetryAfter); convErr == nil && s >= 0 {
+			return min(time.Duration(s)*time.Second, maxRetryWait)
+		}
+	}
+	return time.Second
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 func sortedKeys(m map[ruleKey]*edit) []ruleKey {
