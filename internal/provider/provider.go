@@ -163,7 +163,7 @@ func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoi
 		}
 		profiles := p.cfg.DefaultProfiles
 		if v, ok := ep.GetProviderSpecificProperty(ProfilesProperty); ok {
-			profiles = splitList(v)
+			profiles = SplitList(v)
 		}
 		if len(profiles) == 0 {
 			log.Warnf("controld: skipping %s %s: no %s designator and no default profiles", ep.RecordType, ep.DNSName, ProfilesProperty)
@@ -192,7 +192,8 @@ func supportedType(t string) bool {
 	return t == endpoint.RecordTypeA || t == endpoint.RecordTypeAAAA || t == endpoint.RecordTypeCNAME
 }
 
-func splitList(s string) []string {
+// SplitList splits a comma-separated list, trimming blanks and dropping empty entries.
+func SplitList(s string) []string {
 	var out []string
 	for _, v := range strings.Split(s, ",") {
 		if v = strings.TrimSpace(v); v != "" {
