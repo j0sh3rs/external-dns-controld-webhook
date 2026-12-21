@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.4](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.3...v0.1.4) (2026-12-21)
+
+
+### Features
+
+* **provider:** reject bad profile designators instead of guessing ([#52](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/52)) ([9b9df92](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/9b9df9203ed59a74ee3848f0e52c2a3a5e449068))
+
+
+### Bug Fixes
+
+* **deps:** update sigs.k8s.io/external-dns digest to 2da0477 ([#51](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/51)) ([1c14b43](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/1c14b43749b61862a93b2d245d31ed38a9b8fcbc))
+* **provider:** retry a failed recreate once and count recreate failures ([#46](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/46)) ([3e86891](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/3e86891f7c41e33e6ffcfa43f8810f7be255da5f))
+
 ## [0.1.3](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.2...v0.1.3) (2026-12-21)
 
 
