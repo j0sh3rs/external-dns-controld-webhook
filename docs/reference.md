@@ -5,7 +5,7 @@
 | Variable                    | Default                    | Meaning                                                                 |
 | --------------------------- | -------------------------- | ----------------------------------------------------------------------- |
 | `CONTROLD_API_TOKEN`        | required                   | API token with write access. Environment only, never logged.            |
-| `CONTROLD_API_URL`          | `https://api.controld.com` | API base URL                                                            |
+| `CONTROLD_API_URL`          | `https://api.controld.com` | API base URL; must be https (http only for loopback), else startup fails |
 | `CONTROLD_PROFILES`         | all profiles on account    | Allow-list of profile IDs the webhook may manage                        |
 | `CONTROLD_DEFAULT_PROFILES` | none                       | Profiles for endpoints without the annotation                           |
 | `CONTROLD_OWNER_COMMENT`    | `managed by external-dns`  | Rule comment marking managed rules (max 64 chars, exact match)          |

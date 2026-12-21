@@ -38,7 +38,11 @@ func main() {
 	if token == "" {
 		log.Fatal("CONTROLD_API_TOKEN is required")
 	}
-	client := controld.NewClient(env("CONTROLD_API_URL", "https://api.controld.com"), token, &http.Client{Timeout: 30 * time.Second})
+	apiURL := env("CONTROLD_API_URL", "https://api.controld.com")
+	if err := controld.ValidateBaseURL(apiURL); err != nil {
+		log.Fatal(err)
+	}
+	client := controld.NewClient(apiURL, token, &http.Client{Timeout: 30 * time.Second})
 	p, err := provider.New(client, provider.Config{
 		Profiles:        list(os.Getenv("CONTROLD_PROFILES")),
 		DefaultProfiles: list(os.Getenv("CONTROLD_DEFAULT_PROFILES")),
