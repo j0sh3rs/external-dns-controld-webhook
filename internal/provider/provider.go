@@ -59,15 +59,6 @@ func (p *Provider) Ready(ctx context.Context) error {
 	return err
 }
 
-// API is the subset of the Control D client the provider needs.
-type API interface {
-	ListProfiles(ctx context.Context) ([]controld.Profile, error)
-	ListRules(ctx context.Context, profile string, folder int) ([]controld.Rule, error)
-	CreateRule(ctx context.Context, profile string, r controld.Rule) error
-	ModifyRule(ctx context.Context, profile string, r controld.Rule) error
-	DeleteRule(ctx context.Context, profile, hostname string) error
-}
-
 type Config struct {
 	// Profiles restricts the managed profile IDs; empty means every profile on the account.
 	Profiles []string
@@ -84,11 +75,11 @@ const rootFolder = 0
 
 type Provider struct {
 	extprovider.BaseProvider
-	api API
+	api *controld.Client
 	cfg Config
 }
 
-func New(api API, cfg Config) (*Provider, error) {
+func New(api *controld.Client, cfg Config) (*Provider, error) {
 	if cfg.OwnerComment == "" || len(cfg.OwnerComment) > 64 {
 		return nil, errors.New("owner comment must be 1-64 characters: it is the ownership boundary for managed rules")
 	}
@@ -134,6 +125,8 @@ func (p *Provider) Records(ctx context.Context) ([]*endpoint.Endpoint, error) {
 	return out, nil
 }
 
+// ruleEndpoints and ruleVia are the two halves of the record-type to rule-field
+// mapping (A/CNAME in via, AAAA in via_v6); change them together.
 func ruleEndpoints(profile string, r controld.Rule) []*endpoint.Endpoint {
 	if r.Do != controld.DoSpoof || r.Status != 1 {
 		return nil
@@ -159,6 +152,15 @@ func ruleEndpoints(profile string, r controld.Rule) []*endpoint.Endpoint {
 		add(endpoint.RecordTypeAAAA, r.ViaV6)
 	}
 	return out
+}
+
+// ruleVia returns the via and via_v6 fields that encode the per-type targets in state.
+func ruleVia(state map[string]string) (via, viaV6 string) {
+	via, viaV6 = state[endpoint.RecordTypeA], state[endpoint.RecordTypeAAAA]
+	if c := state[endpoint.RecordTypeCNAME]; c != "" {
+		via = strings.TrimSuffix(c, ".")
+	}
+	return via, viaV6
 }
 
 // AdjustEndpoints expands every candidate into one endpoint per target profile
@@ -316,11 +318,8 @@ func (p *Provider) applyOne(ctx context.Context, k ruleKey, e *edit, existing ma
 		}
 		return p.api.DeleteRule(ctx, k.profile, cur.Hostname)
 	}
-	rule := controld.Rule{Hostname: k.host, Do: controld.DoSpoof, Status: 1, Group: rootFolder, Comment: p.cfg.OwnerComment, ViaV6: state[endpoint.RecordTypeAAAA]}
-	rule.Via = state[endpoint.RecordTypeA]
-	if c := state[endpoint.RecordTypeCNAME]; c != "" {
-		rule.Via = strings.TrimSuffix(c, ".")
-	}
+	rule := controld.Rule{Hostname: k.host, Do: controld.DoSpoof, Status: 1, Group: rootFolder, Comment: p.cfg.OwnerComment}
+	rule.Via, rule.ViaV6 = ruleVia(state)
 	if exists {
 		// The API rejects an empty via and ignores an omitted one on PUT, so a
 		// field can only be cleared by recreating the rule (verified live).
