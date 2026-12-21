@@ -96,6 +96,9 @@ func New(api *controld.Client, cfg Config) (*Provider, error) {
 	if cfg.OwnerComment == "" || len(cfg.OwnerComment) > 64 {
 		return nil, errors.New("owner comment must be 1-64 characters: it is the ownership boundary for managed rules")
 	}
+	if bad := unlisted(cfg.DefaultProfiles, cfg.Profiles); len(bad) > 0 {
+		return nil, fmt.Errorf("default profiles %v are not in the managed profile list", bad)
+	}
 	return &Provider{api: api, cfg: cfg, sleep: sleep}, nil
 }
 
@@ -150,8 +153,13 @@ func ruleEndpoints(profile string, r controld.Rule) []*endpoint.Endpoint {
 
 // AdjustEndpoints expands every candidate into one endpoint per target profile
 // and strips what Control D cannot represent (TTLs, extra targets, other types).
+//
+// A bad designator fails the whole call, so ExternalDNS changes nothing: skipping
+// the endpoint would delete its record, and falling back to the defaults would
+// write to profiles nobody asked for.
 func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoint, error) {
 	var out []*endpoint.Endpoint
+	var errs []error
 	for _, ep := range eps {
 		if !supportedType(ep.RecordType) {
 			log.Warnf("controld: skipping %s %s: unsupported record type", ep.RecordType, ep.DNSName)
@@ -163,19 +171,16 @@ func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoi
 		if len(ep.Targets) > 1 {
 			log.Warnf("controld: %s %s has %d targets; a rule holds one, keeping %s", ep.RecordType, ep.DNSName, len(ep.Targets), ep.Targets[0])
 		}
-		profiles := p.cfg.DefaultProfiles
-		if v, ok := ep.GetProviderSpecificProperty(ProfilesProperty); ok {
-			profiles = SplitList(v)
+		profiles, err := p.designated(ep)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("controld: %s %s: %w", ep.RecordType, ep.DNSName, err))
+			continue
 		}
 		if len(profiles) == 0 {
 			log.Warnf("controld: skipping %s %s: no %s designator and no default profiles", ep.RecordType, ep.DNSName, ProfilesProperty)
 			continue
 		}
 		for _, profile := range profiles {
-			if len(p.cfg.Profiles) > 0 && !slices.Contains(p.cfg.Profiles, profile) {
-				log.Warnf("controld: skipping %s %s for profile %q: not in the managed profile list", ep.RecordType, ep.DNSName, profile)
-				continue
-			}
 			out = append(out, &endpoint.Endpoint{
 				DNSName:       ep.DNSName,
 				Targets:       endpoint.Targets{strings.TrimSuffix(ep.Targets[0], ".")},
@@ -185,7 +190,50 @@ func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoi
 			})
 		}
 	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
 	return out, nil
+}
+
+// designatorPrefix is the start of every property this webhook owns. Other
+// webhooks' annotations on the same resource arrive too and are left alone.
+const designatorPrefix = "webhook/controld-"
+
+// designated returns the profiles ep is to be written to. A misspelling before
+// "controld-" cannot be detected: ExternalDNS never forwards it.
+func (p *Provider) designated(ep *endpoint.Endpoint) ([]string, error) {
+	for _, prop := range ep.ProviderSpecific {
+		if strings.HasPrefix(prop.Name, designatorPrefix) && prop.Name != ProfilesProperty {
+			return nil, fmt.Errorf("unknown property %q, did you mean %q", prop.Name, ProfilesProperty)
+		}
+	}
+	v, ok := ep.GetProviderSpecificProperty(ProfilesProperty)
+	if !ok {
+		return p.cfg.DefaultProfiles, nil
+	}
+	profiles := SplitList(v)
+	if len(profiles) == 0 {
+		return nil, fmt.Errorf("%s is empty", ProfilesProperty)
+	}
+	if bad := unlisted(profiles, p.cfg.Profiles); len(bad) > 0 {
+		return nil, fmt.Errorf("profiles %v are not in the managed profile list", bad)
+	}
+	return profiles, nil
+}
+
+// unlisted returns the profiles missing from allowed; an empty allowed list permits all.
+func unlisted(profiles, allowed []string) []string {
+	if len(allowed) == 0 {
+		return nil
+	}
+	var bad []string
+	for _, profile := range profiles {
+		if !slices.Contains(allowed, profile) {
+			bad = append(bad, profile)
+		}
+	}
+	return bad
 }
 
 // SplitList splits a comma-separated list, trimming blanks and dropping empty entries.

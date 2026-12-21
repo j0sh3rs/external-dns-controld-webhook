@@ -68,7 +68,8 @@ func TestAdjustEndpointsExpandsPerProfile(t *testing.T) {
 		withProfiles(endpoint.NewEndpointWithTTL("a.example.com", "A", 300, "1.2.3.4"), "p1, p2"),
 		endpoint.NewEndpoint("b.example.com", "A", "5.6.7.8", "9.9.9.9"),
 		endpoint.NewEndpoint("txt.example.com", "TXT", "owner"),
-		withProfiles(endpoint.NewEndpoint("c.example.com", "A", "1.1.1.1"), "not-managed"),
+		// Another webhook's annotation on the same resource is not ours to judge.
+		endpoint.NewEndpoint("d.example.com", "A", "1.1.1.1").WithProviderSpecific("webhook/unifi-thing", "x"),
 	}
 	out, err := p.AdjustEndpoints(in)
 	require.NoError(t, err)
@@ -84,7 +85,31 @@ func TestAdjustEndpointsExpandsPerProfile(t *testing.T) {
 		{"a.example.com", "p1", "1.2.3.4"},
 		{"a.example.com", "p2", "1.2.3.4"},
 		{"b.example.com", "def", "5.6.7.8"},
+		{"d.example.com", "def", "1.1.1.1"},
 	}, got)
+}
+
+// Skipping a mistyped endpoint would delete its record and falling back to the
+// defaults would publish it elsewhere, so the whole call must fail.
+func TestAdjustEndpointsRefusesBadDesignators(t *testing.T) {
+	p := newProvider(t, newMock(t), Config{DefaultProfiles: []string{"p1"}, Profiles: []string{"p1"}})
+	good := endpoint.NewEndpoint("ok.example.com", "A", "1.1.1.1")
+	for name, bad := range map[string]*endpoint.Endpoint{
+		"unlisted profile": withProfiles(endpoint.NewEndpoint("a.example.com", "A", "1.1.1.1"), "p1,p1x"),
+		"empty list":       withProfiles(endpoint.NewEndpoint("a.example.com", "A", "1.1.1.1"), " , "),
+		"misspelled name":  endpoint.NewEndpoint("a.example.com", "A", "1.1.1.1").WithProviderSpecific("webhook/controld-profile", "p1"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := p.AdjustEndpoints([]*endpoint.Endpoint{good, bad})
+			require.ErrorContains(t, err, "a.example.com")
+			assert.Empty(t, out)
+		})
+	}
+}
+
+func TestNewRejectsUnlistedDefaultProfile(t *testing.T) {
+	_, err := New(newMock(t).client(), Config{OwnerComment: marker, Profiles: []string{"p1"}, DefaultProfiles: []string{"p2"}})
+	require.ErrorContains(t, err, "p2")
 }
 
 // Feeds the annotation through ExternalDNS's own source-side mapping so a prefix

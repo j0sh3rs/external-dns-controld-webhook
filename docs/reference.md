@@ -53,6 +53,11 @@ ExternalDNS releases before v0.22.0 used `external-dns.alpha.kubernetes.io/`; ne
 with `--enable-legacy-annotation-prefix`. An ignored annotation is silent: the endpoint falls back to
 `CONTROLD_DEFAULT_PROFILES`, or is skipped if that is unset.
 
+The webhook rejects the whole sync, changing nothing, when a resource has an unknown `webhook-controld-*` annotation,
+an empty profile list, or a profile missing from `CONTROLD_PROFILES`. The log names the hostname; updates resume once
+it is fixed. It cannot detect a typo before `controld-` (such as `webhok-controld-profiles`): ExternalDNS never
+forwards it. Startup fails if `CONTROLD_DEFAULT_PROFILES` names a profile missing from `CONTROLD_PROFILES`.
+
 ## Record mapping
 
 Every record is a root **SPOOF** rule (`do=2`, `status=1`) whose comment is `CONTROLD_OWNER_COMMENT`.
