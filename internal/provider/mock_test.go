@@ -90,7 +90,7 @@ func (m *mockControlD) failing(w http.ResponseWriter, method string) bool {
 		w.Header().Set("Retry-After", f.retryAfter)
 	}
 	if f.code == 40003 {
-		replyExists(w)
+		replyExists(w, f.status)
 		return true
 	}
 	reply(w, f.status, nil)
@@ -145,8 +145,8 @@ func (m *mockControlD) writes() []recorded {
 	return out
 }
 
-func replyExists(w http.ResponseWriter) {
-	w.WriteHeader(http.StatusBadRequest)
+func replyExists(w http.ResponseWriter, status int) {
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": map[string]any{"message": "Custom Rule already exists", "code": 40003}})
 }
 
@@ -251,7 +251,7 @@ func (m *mockControlD) writeRule(w http.ResponseWriter, r *http.Request) {
 	for _, h := range f["hostnames[]"] {
 		// The live API refuses to create a hostname that has a rule anywhere, folders included.
 		if _, ok := p.rules[h]; ok && r.Method == http.MethodPost {
-			replyExists(w)
+			replyExists(w, http.StatusBadRequest)
 			return
 		}
 		// A PUT without via/via_v6 leaves the stored field untouched, as the live API does.

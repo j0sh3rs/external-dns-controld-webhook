@@ -77,7 +77,7 @@ func (e *APIError) Error() string {
 func (e *APIError) RateLimited() bool { return e.Status == http.StatusTooManyRequests }
 
 // RuleExists reports a create for a hostname that already has a rule, possibly in a folder.
-func (e *APIError) RuleExists() bool { return e.Code == 40003 }
+func (e *APIError) RuleExists() bool { return e.Status == http.StatusBadRequest && e.Code == 40003 }
 
 // Temporary reports whether retrying on a later sync may succeed.
 func (e *APIError) Temporary() bool {

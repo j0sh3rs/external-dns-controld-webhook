@@ -298,6 +298,20 @@ func TestFolderRuleIsACollision(t *testing.T) {
 	assert.InDelta(t, before+1, testutil.ToFloat64(collisionsSkipped.WithLabelValues("p1")), 0)
 }
 
+// Only the observed 400 is a collision: a throttled reply carrying the code must still stop the sync.
+func TestThrottledDuplicateIsNotSwallowed(t *testing.T) {
+	m := newMock(t, "p1")
+	m.failWrite(http.MethodPost, http.StatusTooManyRequests, always)
+	m.fail.code = 40003
+	p := newProvider(t, m, Config{})
+
+	err := p.ApplyChanges(context.Background(), create(
+		profEp("p1", "a.example.com", "A", "1.1.1.1"), profEp("p1", "b.example.com", "A", "2.2.2.2"),
+	))
+	require.Error(t, err)
+	assert.Len(t, m.writes(), 1)
+}
+
 // The same refusal after a recreate has deleted our rule is a lost record, not a collision.
 func TestDuplicateAfterRecreateDeleteIsAFailure(t *testing.T) {
 	m := newMock(t, "p1")
