@@ -15,8 +15,6 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
       version: ${{ steps.rp.outputs.version }}
-      major: ${{ steps.rp.outputs.major }}
-      minor: ${{ steps.rp.outputs.minor }}
     steps:
       - id: rp
         uses: googleapis/release-please-action@v5
@@ -40,13 +38,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: ver
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          minor=$(printf '%s' "$VERSION" | cut -d. -f1,2)
+          [ -n "$VERSION" ] && [ -n "$minor" ] || { echo "empty version or minor tag"; exit 1; }
+          echo "minor=$minor" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
           tags: |
             type=raw,value=${{ needs.release-please.outputs.version }}
-            type=raw,value=${{ needs.release-please.outputs.major }}.${{ needs.release-please.outputs.minor }}
+            type=raw,value=${{ steps.ver.outputs.minor }}
             type=raw,value=latest
       - uses: docker/build-push-action@v7
         with:
