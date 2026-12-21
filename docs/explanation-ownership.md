@@ -26,9 +26,9 @@ nothing declares the hostname any more, it is never deleted. The first is the we
 second is the cost of not reading rules it cannot represent. Both are covered by tests against the mock only; the
 rewrite has not been observed against the live API.
 
-The comment doubles as an owner ID: two instances on one profile use different values and never claim each other's rules.
-Skipping a collision is a warning, not an error, because a hard error in the reconcile loop crash-loops ExternalDNS
-and hand-made rules on managed hostnames are an expected situation.
+The comment doubles as an owner ID: instances sharing an account use different values and never claim each other's rules.
+Skipping a collision is a warning, not an error: a collision lasts until someone resolves it, and failing every sync
+for it would hide later failures. Alert on `controld_collisions_skipped_total` instead.
 
 ## Why `--registry=noop`
 
