@@ -285,6 +285,33 @@ func TestRejectedChangeWritesNothing(t *testing.T) {
 	assert.Empty(t, m.profiles["p1"].rules)
 }
 
+// Folder rules are invisible to the listing, so the API's refusal is the only sign.
+func TestFolderRuleIsACollision(t *testing.T) {
+	m := newMock(t, "p1")
+	hand := mockRule{Do: 2, Status: 1, Via: "9.9.9.9", Comment: "mine", Group: 1}
+	m.profiles["p1"].rules["a.example.com"] = hand
+	p := newProvider(t, m, Config{})
+	before := testutil.ToFloat64(collisionsSkipped.WithLabelValues("p1"))
+
+	require.NoError(t, p.ApplyChanges(context.Background(), create(profEp("p1", "a.example.com", "A", "1.1.1.1"))))
+	assert.Equal(t, hand, m.profiles["p1"].rules["a.example.com"])
+	assert.InDelta(t, before+1, testutil.ToFloat64(collisionsSkipped.WithLabelValues("p1")), 0)
+}
+
+// The same refusal after a recreate has deleted our rule is a lost record, not a collision.
+func TestDuplicateAfterRecreateDeleteIsAFailure(t *testing.T) {
+	m := newMock(t, "p1")
+	m.profiles["p1"].rules["a.example.com"] = owned("1.1.1.1", "fd00::1")
+	m.failWrite(http.MethodPost, http.StatusBadRequest, always)
+	m.fail.code = 40003
+	p := newProvider(t, m, Config{})
+	before := testutil.ToFloat64(recreateFailed.WithLabelValues("p1"))
+
+	err := p.ApplyChanges(context.Background(), &plan.Changes{Delete: []*endpoint.Endpoint{profEp("p1", "a.example.com", "A", "1.1.1.1")}})
+	require.Error(t, err)
+	assert.InDelta(t, before+1, testutil.ToFloat64(recreateFailed.WithLabelValues("p1")), 0)
+}
+
 // A 429 on the create half of a recreate must still stop the sync, or a throttled
 // account would be hit with every remaining recreate.
 func TestRateLimitedRecreateStopsTheSync(t *testing.T) {

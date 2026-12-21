@@ -67,6 +67,7 @@ type writeFailure struct {
 	status     int
 	left       int
 	retryAfter string
+	code       int
 }
 
 // failWrite makes the next times matching writes fail with status, replacing any earlier setting.
@@ -87,6 +88,10 @@ func (m *mockControlD) failing(w http.ResponseWriter, method string) bool {
 	}
 	if f.retryAfter != "" {
 		w.Header().Set("Retry-After", f.retryAfter)
+	}
+	if f.code == 40003 {
+		replyExists(w)
+		return true
 	}
 	reply(w, f.status, nil)
 	return true
@@ -138,6 +143,11 @@ func (m *mockControlD) writes() []recorded {
 		}
 	}
 	return out
+}
+
+func replyExists(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": map[string]any{"message": "Custom Rule already exists", "code": 40003}})
 }
 
 func reply(w http.ResponseWriter, status int, body any) {
@@ -239,6 +249,11 @@ func (m *mockControlD) writeRule(w http.ResponseWriter, r *http.Request) {
 	status, _ := strconv.Atoi(f.Get("status"))
 	group, _ := strconv.Atoi(f.Get("group"))
 	for _, h := range f["hostnames[]"] {
+		// The live API refuses to create a hostname that has a rule anywhere, folders included.
+		if _, ok := p.rules[h]; ok && r.Method == http.MethodPost {
+			replyExists(w)
+			return
+		}
 		// A PUT without via/via_v6 leaves the stored field untouched, as the live API does.
 		prev := p.rules[h]
 		nr := mockRule{Do: do, Status: status, Group: group, Via: f.Get("via"), ViaV6: f.Get("via_v6"), Comment: f.Get("comment")}
