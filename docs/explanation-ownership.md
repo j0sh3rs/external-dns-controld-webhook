@@ -20,6 +20,12 @@ Each managed rule carries a comment equal to `CONTROLD_OWNER_COMMENT`. The provi
 - lists only root rules with that exact comment, so ExternalDNS never sees hand-made rules and cannot delete them;
 - checks before every write, and leaves a same-hostname rule with another comment untouched, logging a warning.
 
+Only SPOOF rules that are enabled count as records. A managed rule that someone disabled or changed to another
+action is treated as absent, which has two consequences: the next sync recreates it as an enabled SPOOF rule, and, if
+nothing declares the hostname any more, it is never deleted. The first is the webhook asserting desired state; the
+second is the cost of not reading rules it cannot represent. Both are covered by tests against the mock only; the
+rewrite has not been observed against the live API.
+
 The comment doubles as an owner ID: two instances on one profile use different values and never claim each other's rules.
 Skipping a collision is a warning, not an error, because a hard error in the reconcile loop crash-loops ExternalDNS
 and hand-made rules on managed hostnames are an expected situation.

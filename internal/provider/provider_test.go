@@ -262,6 +262,44 @@ func TestRateLimitStopsTheSync(t *testing.T) {
 	assert.Len(t, m.writes(), 1, "only the first write may reach the API")
 }
 
+// A managed rule that someone disabled or changed away from SPOOF is invisible to
+// Records, so ExternalDNS plans a Create; applyOne must re-assert it rather than
+// leave the hostname unmanaged.
+func TestCreateReassertsDisabledOrChangedManagedRule(t *testing.T) {
+	for name, edited := range map[string]mockRule{
+		"disabled":    {Do: 2, Status: 0, Via: "1.1.1.1", Comment: marker},
+		"not spoof":   {Do: 1, Status: 1, Via: "1.1.1.1", Comment: marker},
+		"other value": {Do: 2, Status: 0, Via: "9.9.9.9", Comment: marker},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMock(t, "p1")
+			m.profiles["p1"].rules["a.example.com"] = edited
+			p := newProvider(t, m, Config{})
+
+			got, err := p.Records(context.Background())
+			require.NoError(t, err)
+			require.Empty(t, got, "an edited managed rule must not be reported")
+
+			require.NoError(t, p.ApplyChanges(context.Background(), create(profEp("p1", "a.example.com", "A", "1.1.1.1"))))
+			assert.Equal(t, owned("1.1.1.1", ""), m.profiles["p1"].rules["a.example.com"])
+		})
+	}
+}
+
+// With no source declaring it, a disabled managed rule is never reported and so
+// never planned for deletion: it stays behind until removed by hand.
+func TestDisabledManagedRuleIsNeverDeleted(t *testing.T) {
+	m := newMock(t, "p1")
+	stale := mockRule{Do: 2, Status: 0, Via: "1.1.1.1", Comment: marker}
+	m.profiles["p1"].rules["gone.example.com"] = stale
+	p := newProvider(t, m, Config{})
+
+	got, err := p.Records(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Equal(t, stale, m.profiles["p1"].rules["gone.example.com"])
+}
+
 // A mismatch between Records and AdjustEndpoints (via vs via_v6, case, trailing
 // dot, SetIdentifier) would rewrite the same rule on every sync.
 func TestSyncIsIdempotent(t *testing.T) {

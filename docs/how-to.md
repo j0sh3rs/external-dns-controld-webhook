@@ -36,6 +36,19 @@ and `managed by external-dns/staging`. Rules are owned by exact comment match, s
 4. Repeated 500s: a permanent error (unknown profile ID, revoked token) is retried every sync. See
    [errors](reference.md#errors).
 
+## Stop managing a rule, or disable one temporarily
+
+Do not edit a managed rule's action or enabled state in the Control D dashboard. A rule that carries the owner comment
+but is disabled, or is no longer a SPOOF rule, is not reported to ExternalDNS, so the next sync sees the hostname as
+missing and rewrites the rule: SPOOF, enabled, with the Kubernetes target. Your edit is reverted.
+
+To stop the webhook managing a rule, change its comment in the dashboard. It is then a hand-made rule: the webhook
+leaves it alone and, while a Kubernetes resource still declares the hostname, logs a collision warning every sync.
+To remove the record, delete the Kubernetes resource instead.
+
+A disabled managed rule whose Kubernetes resource is gone is also not reported, so it is never deleted. Remove it by
+hand in the dashboard.
+
 ## Adopt an existing hand-made rule
 
 The provider will not overwrite it. Edit the rule's comment in the Control D dashboard to exactly your
