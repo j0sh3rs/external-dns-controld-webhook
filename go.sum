@@ -138,6 +138,8 @@ sigs.k8s.io/controller-runtime v0.25.3 h1:b4OcZSY/aKHY8JG+rBlQmQ1xLs574+ZBEjv1dt
 sigs.k8s.io/controller-runtime v0.25.3/go.mod h1:4QqLdT6z/L6Olj8JJCtvztid4/fnIiYsfaTFScegctc=
 sigs.k8s.io/external-dns v0.24.1-0.20261218222950-b1adb1b7cb5d h1:g8Y1NzavjISj19ITRwOrBNyTumnrmAnavltio7dJgG8=
 sigs.k8s.io/external-dns v0.24.1-0.20261218222950-b1adb1b7cb5d/go.mod h1:3UU9sbbR9NdwY5dZbjnGYfWflRhg2gVXo4MxhB1xeVQ=
+sigs.k8s.io/external-dns v0.24.1-0.20261221095156-b266281c804e h1:V5RC4Kf5pel6BF7NOV0ehoRa9S7IhKCu3BmEwfFoDKg=
+sigs.k8s.io/external-dns v0.24.1-0.20261221095156-b266281c804e/go.mod h1:3UU9sbbR9NdwY5dZbjnGYfWflRhg2gVXo4MxhB1xeVQ=
 sigs.k8s.io/gateway-api v1.7.0 h1:duVnm7nO6oXfMMUWfcDoBph47CYR/ME3NGxccOVglaY=
 sigs.k8s.io/gateway-api v1.7.0/go.mod h1:ihME72ink97/HnDMFNpNf9bH/mAcdTAVw0GR35iiZvA=
 sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 h1:IpInykpT6ceI+QxKBbEflcR5EXP7sU1kvOlxwZh5txg=

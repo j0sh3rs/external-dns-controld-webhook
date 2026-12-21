@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
-	sigs.k8s.io/external-dns v0.24.1-0.20261218222950-b1adb1b7cb5d
+	sigs.k8s.io/external-dns v0.24.1-0.20261221095156-b266281c804e
 )
 
 require (
