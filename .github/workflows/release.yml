@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   release-please:
+    # A tagged dispatch is a backfill only: release-please could cut a newer release whose outputs the image job would then ignore.
+    if: ${{ inputs.tag == '' }}
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.rp.outputs.release_created }}
@@ -31,7 +33,8 @@ jobs:
   # Built here, not on a tag trigger: tags pushed with GITHUB_TOKEN do not start other workflows.
   image:
     needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' || inputs.tag != '' }}
+    # !cancelled() keeps a skipped release-please from skipping this job too.
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
