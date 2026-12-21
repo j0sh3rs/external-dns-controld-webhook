@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.3](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.2...v0.1.3) (2026-12-21)
+
+
+### Features
+
+* **server:** add /readyz and Prometheus metrics ([#35](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/35)) ([6573251](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/65732516299cf41b7f374a0e4b314f87b0d4644e))
+
+
+### Bug Fixes
+
+* **controld:** fail on unparseable list responses and add client tests ([#31](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/31)) ([a5ac9fe](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/a5ac9fe3dc8682be9b49754d01c5eabf3af379b2))
+
 ## [0.1.2](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.1...v0.1.2) (2026-12-21)
 
 
