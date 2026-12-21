@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # renovate: datasource=go depName=golang.org/x/vuln
+  GOVULNCHECK_VERSION: v1.11.0
+  # renovate: datasource=github-releases depName=golangci/golangci-lint
+  GOLANGCI_LINT_VERSION: v2.16.0
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,7 +23,7 @@ jobs:
           go-version-file: go.mod
       - run: go build ./... && go vet ./... && go test -race ./...
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
       - name: webhook import boundary
         run: |
           bad=$(go list -deps ./... | grep -E '^(k8s\.io/client-go|k8s\.io/api/|k8s\.io/apimachinery/pkg/apis|sigs\.k8s\.io/controller-runtime|sigs\.k8s\.io/external-dns/(source|pkg/apis|pkg/events))(/|$)' || true)
@@ -34,4 +40,4 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
-          version: latest
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
