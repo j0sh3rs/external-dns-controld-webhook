@@ -32,6 +32,7 @@ user-controlled resources and would be unbounded); profile IDs are bounded by yo
 | Metric                                | Labels         | Meaning                                                                  |
 | ------------------------------------- | -------------- | ------------------------------------------------------------------------ |
 | `controld_api_requests_total`         | `method`, `code` | Control D API requests; `code` is `error` when no response arrived     |
+| `controld_recreate_failed_total`      | `profile`      | A rule was deleted to clear a field but could not be recreated (retried once first). The hostname is unspoofed until the next sync. Alert on any increase. |
 | `controld_collisions_skipped_total`   | `profile`      | Hostnames skipped because a hand-made or foreign rule already exists. Alert on any increase. |
 
 ## ExternalDNS settings

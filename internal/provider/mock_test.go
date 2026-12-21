@@ -56,8 +56,40 @@ type mockControlD struct {
 	profiles map[string]*mockProfile
 	nextID   int
 	log      []recorded
-	// failStatus, when non-zero, makes every rule write fail with that status.
-	failStatus int
+	fail     *writeFailure
+}
+
+// always makes a writeFailure apply to every matching write.
+const always = -1
+
+type writeFailure struct {
+	method     string // empty matches any write
+	status     int
+	left       int
+	retryAfter string
+}
+
+// failWrite makes the next times matching writes fail with status, replacing any earlier setting.
+func (m *mockControlD) failWrite(method string, status, times int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fail = &writeFailure{method: method, status: status, left: times}
+}
+
+// failing answers the write with the configured failure and consumes one use. Callers hold m.mu.
+func (m *mockControlD) failing(w http.ResponseWriter, method string) bool {
+	f := m.fail
+	if f == nil || f.left == 0 || (f.method != "" && f.method != method) {
+		return false
+	}
+	if f.left > 0 {
+		f.left--
+	}
+	if f.retryAfter != "" {
+		w.Header().Set("Retry-After", f.retryAfter)
+	}
+	reply(w, f.status, nil)
+	return true
 }
 
 func newMock(t *testing.T, profileIDs ...string) *mockControlD {
@@ -190,8 +222,7 @@ func (m *mockControlD) listRules(w http.ResponseWriter, r *http.Request) {
 func (m *mockControlD) writeRule(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.failStatus != 0 {
-		reply(w, m.failStatus, nil)
+	if m.failing(w, r.Method) {
 		return
 	}
 	p := m.profile(w, r)
@@ -227,8 +258,7 @@ func (m *mockControlD) writeRule(w http.ResponseWriter, r *http.Request) {
 func (m *mockControlD) deleteRule(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.failStatus != 0 {
-		reply(w, m.failStatus, nil)
+	if m.failing(w, r.Method) {
 		return
 	}
 	p := m.profile(w, r)
