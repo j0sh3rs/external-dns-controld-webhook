@@ -38,13 +38,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: ver
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          minor=$(printf '%s' "$VERSION" | cut -d. -f1,2)
+          [ -n "$VERSION" ] && [ -n "$minor" ] || { echo "empty version or minor tag"; exit 1; }
+          echo "minor=$minor" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
           tags: |
-            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag_name }}
+            type=raw,value=${{ needs.release-please.outputs.version }}
+            type=raw,value=${{ steps.ver.outputs.minor }}
             type=raw,value=latest
       - uses: docker/build-push-action@v7
         with:
