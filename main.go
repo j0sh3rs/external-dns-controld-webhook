@@ -22,7 +22,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -44,10 +43,10 @@ func main() {
 	}
 	client := controld.NewClient(apiURL, token, &http.Client{Timeout: 30 * time.Second})
 	p, err := provider.New(client, provider.Config{
-		Profiles:        list(os.Getenv("CONTROLD_PROFILES")),
-		DefaultProfiles: list(os.Getenv("CONTROLD_DEFAULT_PROFILES")),
+		Profiles:        provider.SplitList(os.Getenv("CONTROLD_PROFILES")),
+		DefaultProfiles: provider.SplitList(os.Getenv("CONTROLD_DEFAULT_PROFILES")),
 		OwnerComment:    env("CONTROLD_OWNER_COMMENT", "managed by external-dns"),
-		DomainFilter:    list(os.Getenv("CONTROLD_DOMAIN_FILTER")),
+		DomainFilter:    provider.SplitList(os.Getenv("CONTROLD_DOMAIN_FILTER")),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -93,14 +92,4 @@ func env(key, def string) string {
 		return v
 	}
 	return def
-}
-
-func list(s string) []string {
-	var out []string
-	for _, v := range strings.Split(s, ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
 }
