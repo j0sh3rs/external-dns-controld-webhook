@@ -132,8 +132,12 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 		}
 		return &APIError{Status: resp.StatusCode, Message: msg, RetryAfter: resp.Header.Get("Retry-After")}
 	}
-	if out == nil || jsonErr != nil {
+	if out == nil {
 		return nil
+	}
+	// A 2xx with an unparseable body must not read as an empty list: the planner would treat every rule as missing.
+	if jsonErr != nil {
+		return fmt.Errorf("controld api: unparseable response: %w", jsonErr)
 	}
 	return json.Unmarshal(env.Body, out)
 }
