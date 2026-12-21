@@ -1,0 +1,33 @@
+# Prometheus Operator alert rules. Change the job selector to match how you scrape the Control D instance:
+# both its ExternalDNS container and its webhook container (port 8080).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: external-dns-controld
+spec:
+  groups:
+    - name: external-dns-controld
+      rules:
+        # Covers anything that stops updates, including a read-only token and a rejected annotation.
+        - alert: ControlDSyncStale
+          expr: time() - external_dns_controller_last_sync_timestamp_seconds{job="external-dns-controld"} > 900
+          annotations:
+            summary: ExternalDNS has not completed a Control D sync for 15 minutes.
+        - alert: ControlDSyncMetricMissing
+          expr: absent(external_dns_controller_last_sync_timestamp_seconds{job="external-dns-controld"})
+          for: 15m
+          annotations:
+            summary: The Control D instance is down or not scraped, so the other alerts cannot fire.
+        # The "unless offset" half catches the first increment, which creates the series and shows no increase.
+        - alert: ControlDRecordBlocked
+          expr: >-
+            increase(controld_collisions_skipped_total[15m]) > 0
+            or (controld_collisions_skipped_total unless controld_collisions_skipped_total offset 15m)
+          annotations:
+            summary: A hand-made or foreign rule holds a hostname in profile {{ $labels.profile }}; see the webhook log.
+        - alert: ControlDRecreateFailed
+          expr: >-
+            increase(controld_recreate_failed_total[15m]) > 0
+            or (controld_recreate_failed_total unless controld_recreate_failed_total offset 15m)
+          annotations:
+            summary: A rule was deleted but not recreated in profile {{ $labels.profile }}.
