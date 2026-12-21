@@ -27,6 +27,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 // Rule actions ("do").
@@ -89,6 +92,11 @@ func NewClient(baseURL, token string, hc *http.Client) *Client {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: hc}
 }
 
+var apiRequests = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "controld_api_requests_total",
+	Help: "Control D API requests by method and HTTP status (\"error\" when no response arrived).",
+}, []string{"method", "code"})
+
 type envelope struct {
 	Success bool            `json:"success"`
 	Body    json.RawMessage `json:"body"`
@@ -113,8 +121,10 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		apiRequests.WithLabelValues(method, "error").Inc()
 		return err
 	}
+	apiRequests.WithLabelValues(method, strconv.Itoa(resp.StatusCode)).Inc()
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {

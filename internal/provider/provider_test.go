@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/external-dns/endpoint"
@@ -170,6 +171,10 @@ func TestRefusesToOverwriteForeignRule(t *testing.T) {
 	m.profiles["p1"].rules["hand.example.com"] = foreign
 	p := newProvider(t, m, Config{})
 
+	before := testutil.ToFloat64(collisionsSkipped.WithLabelValues("p1"))
+	defer func() {
+		assert.InDelta(t, 1, testutil.ToFloat64(collisionsSkipped.WithLabelValues("p1"))-before, 0, "a skipped collision must be counted")
+	}()
 	other := profEp("p1", "ok.example.com", "A", "8.8.8.8")
 	err := p.ApplyChanges(context.Background(), create(profEp("p1", "hand.example.com", "A", "9.9.9.9"), other))
 	require.NoError(t, err, "a collision must not fail the sync")

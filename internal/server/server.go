@@ -18,8 +18,13 @@ limitations under the License.
 package server
 
 import (
+	"context"
 	"net/http"
+	"sync"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	log "github.com/sirupsen/logrus"
 	"sigs.k8s.io/external-dns/provider"
 	"sigs.k8s.io/external-dns/provider/webhook/api"
 )
@@ -34,10 +39,40 @@ func WebhookHandler(p provider.Provider) http.Handler {
 	return mux
 }
 
-// HealthHandler serves /healthz for kubelet probes, kept off the webhook port
-// so the webhook can stay bound to localhost.
-func HealthHandler() http.Handler {
+// readyTTL bounds how often /readyz calls the Control D API; kubelet probes run every few seconds.
+const readyTTL = 30 * time.Second
+
+// HealthHandler serves /healthz (liveness), /readyz and /metrics, kept off the
+// webhook port so the webhook can stay bound to localhost. /readyz reports
+// whether ready succeeds, so a revoked token shows as NotReady instead of
+// silent retries; the answer is cached for readyTTL.
+func HealthHandler(ready func(context.Context) error) http.Handler {
+	var (
+		mu   sync.Mutex
+		at   time.Time
+		last error
+	)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		if at.IsZero() || time.Since(at) > readyTTL {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			last = ready(ctx)
+			cancel()
+			at = time.Now()
+			if last != nil {
+				log.Warnf("controld: readiness check failed: %v", last)
+			}
+		}
+		err := last
+		mu.Unlock()
+		if err != nil {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.Handle("/metrics", promhttp.Handler())
 	return mux
 }

@@ -19,6 +19,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,8 +105,35 @@ func TestWebhookContract(t *testing.T) {
 	assert.Equal(t, "b.example.com", fp.applied.Create[0].DNSName)
 }
 
-func TestHealth(t *testing.T) {
+func get(h http.Handler, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	HealthHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec
+}
+
+func TestHealthzIgnoresReadiness(t *testing.T) {
+	h := HealthHandler(func(context.Context) error { return errors.New("down") })
+	assert.Equal(t, http.StatusOK, get(h, "/healthz").Code)
+}
+
+func TestReadyzReflectsAPIAndIsCached(t *testing.T) {
+	calls := 0
+	var failure error
+	h := HealthHandler(func(context.Context) error { calls++; return failure })
+
+	assert.Equal(t, http.StatusOK, get(h, "/readyz").Code)
+	failure = errors.New("revoked token")
+	assert.Equal(t, http.StatusOK, get(h, "/readyz").Code, "answer is cached, so the API is not called per probe")
+	assert.Equal(t, 1, calls)
+
+	failing := HealthHandler(func(context.Context) error { return errors.New("revoked token") })
+	rec := get(failing, "/readyz")
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "revoked", "the cause belongs in the log, not the response")
+}
+
+func TestMetricsEndpoint(t *testing.T) {
+	rec := get(HealthHandler(func(context.Context) error { return nil }), "/metrics")
 	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "go_goroutines")
 }
