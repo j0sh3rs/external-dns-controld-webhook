@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.4...v0.1.5) (2026-12-21)
+
+
+### Bug Fixes
+
+* **provider:** treat a folder rule on the same hostname as a collision ([#55](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/55)) ([3a68c5e](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/3a68c5ec11ca187753ce4b9f8dbf61c8a70d0e77))
+
 ## [0.1.4](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.3...v0.1.4) (2026-12-21)
 
 
