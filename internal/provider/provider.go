@@ -31,6 +31,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	log "github.com/sirupsen/logrus"
 	"sigs.k8s.io/external-dns/endpoint"
 	"sigs.k8s.io/external-dns/plan"
@@ -43,6 +45,19 @@ import (
 // (comma separated). Set it with the annotation
 // external-dns.kubernetes.io/webhook-controld-profiles.
 const ProfilesProperty = "webhook/controld-profiles"
+
+// collisionsSkipped counts hostnames left alone because a rule without our owner
+// comment already exists: the condition operators must not miss.
+var collisionsSkipped = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "controld_collisions_skipped_total",
+	Help: "Hostnames skipped because a rule with a different owner comment already exists.",
+}, []string{"profile"})
+
+// Ready reports whether the Control D API accepts the token.
+func (p *Provider) Ready(ctx context.Context) error {
+	_, err := p.api.ListProfiles(ctx)
+	return err
+}
 
 // API is the subset of the Control D client the provider needs.
 type API interface {
@@ -276,6 +291,7 @@ func (p *Provider) applyOne(ctx context.Context, k ruleKey, e *edit, existing ma
 	cur, exists := existing[k.host]
 	if exists && cur.Comment != p.cfg.OwnerComment {
 		// Expected with hand-made rules; a hard error would crash-loop the controller.
+		collisionsSkipped.WithLabelValues(k.profile).Inc()
 		log.Warnf("controld: profile %s: %s already has a rule whose comment is not %q; leaving it untouched", k.profile, k.host, p.cfg.OwnerComment)
 		return nil
 	}

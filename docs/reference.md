@@ -15,6 +15,21 @@
 
 The process exits at startup if `CONTROLD_API_TOKEN` is empty.
 
+## Health and metrics
+
+Served on `HEALTH_LISTEN` (default `:8080`), separate from the webhook port.
+
+| Path        | Meaning                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------- |
+| `/healthz`  | Liveness: 200 while the process runs                                                                 |
+| `/readyz`   | Readiness: 200 if `GET /profiles` succeeds, else 503. Cached for 30 seconds; the cause is only logged |
+| `/metrics`  | Prometheus metrics                                                                                   |
+
+| Metric                                | Labels         | Meaning                                                                  |
+| ------------------------------------- | -------------- | ------------------------------------------------------------------------ |
+| `controld_api_requests_total`         | `method`, `code` | Control D API requests; `code` is `error` when no response arrived     |
+| `controld_collisions_skipped_total`   | `profile`      | Hostnames skipped because a hand-made or foreign rule already exists. Alert on any increase. |
+
 ## ExternalDNS settings
 
 | Setting             | Required value | Why                                                        |

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,6 +97,13 @@ func TestDeleteWildcardUsesEscapedPathSegment(t *testing.T) {
 	require.NoError(t, c.DeleteRule(context.Background(), "abc1234x", "*.example.com"))
 	// Wildcard delete with this encoding passed against the live API.
 	assert.Equal(t, "DELETE /profiles/abc1234x/rules/%2A.example.com", got)
+}
+
+func TestRequestsAreCountedByStatus(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) })
+	before := testutil.ToFloat64(apiRequests.WithLabelValues("GET", "429"))
+	_, _ = c.ListProfiles(context.Background())
+	assert.InDelta(t, 1, testutil.ToFloat64(apiRequests.WithLabelValues("GET", "429"))-before, 0)
 }
 
 func TestAuthorizationHeaderIsSent(t *testing.T) {

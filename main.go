@@ -55,7 +55,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	health := &http.Server{Addr: env("HEALTH_LISTEN", ":8080"), Handler: server.HealthHandler(), ReadHeaderTimeout: 5 * time.Second}
+	health := &http.Server{Addr: env("HEALTH_LISTEN", ":8080"), Handler: server.HealthHandler(p.Ready), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := health.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
