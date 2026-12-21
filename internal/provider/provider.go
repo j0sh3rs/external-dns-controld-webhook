@@ -126,7 +126,8 @@ func (p *Provider) Records(ctx context.Context) ([]*endpoint.Endpoint, error) {
 }
 
 // ruleEndpoints and ruleVia are the two halves of the record-type to rule-field
-// mapping (A/CNAME in via, AAAA in via_v6); change them together.
+// mapping (A/CNAME in via, AAAA in via_v6). A new record type must also be added
+// to supportedType and to the CNAME-exclusion check in applyOne.
 func ruleEndpoints(profile string, r controld.Rule) []*endpoint.Endpoint {
 	if r.Do != controld.DoSpoof || r.Status != 1 {
 		return nil
