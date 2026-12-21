@@ -18,6 +18,11 @@
         "major"
       ],
       "automerge": false
+    },
+    {
+      "description": "ExternalDNS is pinned to unreleased upstream commits, so a person reads each bump",
+      "matchPackageNames": ["sigs.k8s.io/external-dns"],
+      "automerge": false
     }
   ]
 }
