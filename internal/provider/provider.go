@@ -245,6 +245,9 @@ func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) erro
 			rules, err := p.api.ListRules(ctx, k.profile, rootFolder)
 			if err != nil {
 				errs = append(errs, softIfTemporary(err))
+				if rateLimited(err) {
+					break
+				}
 				existing[k.profile] = nil
 				continue
 			}
@@ -259,6 +262,10 @@ func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) erro
 		}
 		if err := p.applyOne(ctx, k, edits[k], existing[k.profile]); err != nil {
 			errs = append(errs, softIfTemporary(fmt.Errorf("profile %s host %s: %w", k.profile, k.host, err)))
+			// Remaining hostnames would be throttled too; the next sync retries them.
+			if rateLimited(err) {
+				break
+			}
 		}
 	}
 	return errors.Join(errs...)
@@ -326,6 +333,11 @@ func sortedKeys(m map[ruleKey]*edit) []ruleKey {
 }
 
 func hostname(dns string) string { return strings.ToLower(strings.TrimSuffix(dns, ".")) }
+
+func rateLimited(err error) bool {
+	var ae *controld.APIError
+	return errors.As(err, &ae) && ae.RateLimited()
+}
 
 func softIfTemporary(err error) error {
 	var ae *controld.APIError
