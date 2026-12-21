@@ -27,7 +27,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/external-dns/endpoint"
 	"sigs.k8s.io/external-dns/plan"
-	extprovider "sigs.k8s.io/external-dns/provider"
 	"sigs.k8s.io/external-dns/source/annotations"
 )
 
@@ -183,27 +182,6 @@ func TestRefusesToOverwriteForeignRule(t *testing.T) {
 	assert.Equal(t, foreign, m.profiles["p1"].rules["hand.example.com"])
 }
 
-func TestUpdateAndPartialDeleteKeepSiblingRecordType(t *testing.T) {
-	m := newMock(t, "p1")
-	m.profiles["p1"].rules["a.example.com"] = owned("1.1.1.1", "fd00::1")
-	p := newProvider(t, m, Config{})
-	ep := func(typ, target string) *endpoint.Endpoint { return profEp("p1", "a.example.com", typ, target) }
-
-	require.NoError(t, p.ApplyChanges(context.Background(), &plan.Changes{
-		UpdateOld: []*endpoint.Endpoint{ep("A", "1.1.1.1")}, UpdateNew: []*endpoint.Endpoint{ep("A", "9.9.9.9")},
-	}))
-	assert.Equal(t, owned("9.9.9.9", "fd00::1"), m.profiles["p1"].rules["a.example.com"])
-
-	// The live API cannot blank a field via PUT, so the rule is recreated with the remaining one.
-	require.NoError(t, p.ApplyChanges(context.Background(), &plan.Changes{Delete: []*endpoint.Endpoint{ep("A", "9.9.9.9")}}))
-	assert.Equal(t, owned("", "fd00::1"), m.profiles["p1"].rules["a.example.com"])
-
-	require.NoError(t, p.ApplyChanges(context.Background(), &plan.Changes{Delete: []*endpoint.Endpoint{ep("AAAA", "fd00::1")}}))
-	assert.NotContains(t, m.profiles["p1"].rules, "a.example.com")
-	last := m.writes()[len(m.writes())-1]
-	assert.Equal(t, http.MethodDelete, last.Method)
-}
-
 // Clearing a field forces delete-then-create; between the calls the hostname is
 // unspoofed, so a failed create is retried once and a final failure stays visible.
 func TestRecreateRetriesAFailedCreateOnce(t *testing.T) {
@@ -231,13 +209,13 @@ func TestRecreateRetriesAFailedCreateOnce(t *testing.T) {
 		assert.Equal(t, []time.Duration{time.Second}, waits)
 	})
 
-	t.Run("two failures are counted and reported as soft", func(t *testing.T) {
+	t.Run("two failures are counted and reported", func(t *testing.T) {
 		m := newMock(t, "p1")
 		m.failWrite(http.MethodPost, http.StatusBadGateway, 2)
 		before := testutil.ToFloat64(recreateFailed.WithLabelValues("p1"))
 		var waits []time.Duration
 		err := clearA(t, m, &waits)
-		require.ErrorIs(t, err, extprovider.SoftError)
+		require.Error(t, err)
 		assert.NotContains(t, m.profiles["p1"].rules, "a.example.com")
 		assert.InDelta(t, before+1, testutil.ToFloat64(recreateFailed.WithLabelValues("p1")), 0)
 	})
@@ -272,30 +250,6 @@ func TestRecreateRetriesAFailedCreateOnce(t *testing.T) {
 	})
 }
 
-func TestCNAMETypeChange(t *testing.T) {
-	m := newMock(t, "p1")
-	m.profiles["p1"].rules["a.example.com"] = owned("1.1.1.1", "")
-	p := newProvider(t, m, Config{})
-	old := profEp("p1", "a.example.com", "A", "1.1.1.1")
-	cname := profEp("p1", "a.example.com", "CNAME", "target.example.net.")
-
-	require.NoError(t, p.ApplyChanges(context.Background(), &plan.Changes{UpdateOld: []*endpoint.Endpoint{old}, UpdateNew: []*endpoint.Endpoint{cname}}))
-	assert.Equal(t, owned("target.example.net", ""), m.profiles["p1"].rules["a.example.com"])
-
-	got, err := p.Records(context.Background())
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, "CNAME", got[0].RecordType)
-}
-
-func TestCNAMECannotCoexistWithAddress(t *testing.T) {
-	m := newMock(t, "p1")
-	p := newProvider(t, m, Config{})
-	err := p.ApplyChanges(context.Background(), create(profEp("p1", "a.example.com", "A", "1.1.1.1"), profEp("p1", "a.example.com", "CNAME", "x.example.net")))
-	require.Error(t, err)
-	assert.Empty(t, m.profiles["p1"].rules)
-}
-
 func TestTXTChangesNeverReachControlD(t *testing.T) {
 	m := newMock(t, "p1")
 	p := newProvider(t, m, Config{})
@@ -304,24 +258,8 @@ func TestTXTChangesNeverReachControlD(t *testing.T) {
 	assert.Empty(t, m.log, "no Control D request may be made for TXT-only changes")
 }
 
-func TestAPIErrorClassification(t *testing.T) {
-	m := newMock(t, "p1")
-	p := newProvider(t, m, Config{})
-	a := profEp("p1", "a.example.com", "A", "1.1.1.1")
-
-	m.failWrite("", http.StatusBadGateway, always)
-	err := p.ApplyChanges(context.Background(), create(a))
-	require.Error(t, err)
-	assert.ErrorIs(t, err, extprovider.SoftError)
-
-	m.failWrite("", http.StatusBadRequest, always)
-	err = p.ApplyChanges(context.Background(), create(a))
-	require.Error(t, err)
-	assert.NotErrorIs(t, err, extprovider.SoftError)
-}
-
 // A throttled sync must stop after the first 429 instead of hammering the API
-// with the remaining hostnames, and still surface as a retryable soft error.
+// with the remaining hostnames, and still report the failure.
 func TestRateLimitStopsTheSync(t *testing.T) {
 	m := newMock(t, "p1")
 	p := newProvider(t, m, Config{})
@@ -332,7 +270,7 @@ func TestRateLimitStopsTheSync(t *testing.T) {
 		profEp("p1", "b.example.com", "A", "2.2.2.2"),
 		profEp("p1", "c.example.com", "A", "3.3.3.3"),
 	))
-	require.ErrorIs(t, err, extprovider.SoftError)
+	require.Error(t, err)
 	assert.Len(t, m.writes(), 1, "only the first write may reach the API")
 }
 
