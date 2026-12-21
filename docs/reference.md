@@ -25,6 +25,10 @@ Served on `HEALTH_LISTEN` (default `:8080`), separate from the webhook port.
 | `/readyz`   | Readiness: 200 if `GET /profiles` succeeds, else 503. Cached for 30 seconds; the cause is only logged |
 | `/metrics`  | Prometheus metrics                                                                                   |
 
+Use `/readyz` only as a `readinessProbe`. It depends on the Control D API, so wiring it to liveness would make the
+kubelet restart-loop the pod during a Control D outage. Metrics are never labelled by hostname (hostnames come from
+user-controlled resources and would be unbounded); profile IDs are bounded by your allow-list.
+
 | Metric                                | Labels         | Meaning                                                                  |
 | ------------------------------------- | -------------- | ------------------------------------------------------------------------ |
 | `controld_api_requests_total`         | `method`, `code` | Control D API requests; `code` is `error` when no response arrived     |
