@@ -66,7 +66,7 @@ func TestWebhookContract(t *testing.T) {
 
 	resp, err := http.Get(srv.URL + "/")
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	assert.Equal(t, api.MediaTypeFormatAndVersion, resp.Header.Get("Content-Type"))
 	var filter struct{ Include []string }
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&filter))
@@ -74,7 +74,7 @@ func TestWebhookContract(t *testing.T) {
 
 	resp, err = http.Get(srv.URL + "/records")
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	assert.Equal(t, api.MediaTypeFormatAndVersion, resp.Header.Get("Content-Type"))
 	var recs []*endpoint.Endpoint
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&recs))
@@ -87,7 +87,7 @@ func TestWebhookContract(t *testing.T) {
 		req.Header.Set("Content-Type", api.MediaTypeFormatAndVersion)
 		r, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
-		t.Cleanup(func() { r.Body.Close() })
+		t.Cleanup(func() { _ = r.Body.Close() })
 		return r
 	}
 

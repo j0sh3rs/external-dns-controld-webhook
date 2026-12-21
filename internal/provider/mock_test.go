@@ -108,10 +108,6 @@ func (m *mockControlD) writes() []recorded {
 	return out
 }
 
-func (m *mockControlD) seedFolder(profile string, id int, name string) {
-	m.profiles[profile].folders[id] = name
-}
-
 func reply(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

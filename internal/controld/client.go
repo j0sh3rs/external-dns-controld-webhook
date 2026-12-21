@@ -107,7 +107,7 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return err
@@ -146,7 +146,7 @@ func (c *Client) ListRules(ctx context.Context, profile string, folder int) ([]R
 			PK      string `json:"PK"`
 			Group   int    `json:"group"`
 			Comment string `json:"comment"`
-			Action struct {
+			Action  struct {
 				Do     int    `json:"do"`
 				Via    string `json:"via"`
 				ViaV6  string `json:"via_v6"`
