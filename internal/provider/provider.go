@@ -27,7 +27,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,13 +121,13 @@ func (p *Provider) managedProfiles(ctx context.Context) ([]string, error) {
 func (p *Provider) Records(ctx context.Context) ([]*endpoint.Endpoint, error) {
 	profiles, err := p.managedProfiles(ctx)
 	if err != nil {
-		return nil, softIfTemporary(err)
+		return nil, err
 	}
 	var out []*endpoint.Endpoint
 	for _, profile := range profiles {
 		rules, err := p.api.ListRules(ctx, profile, rootFolder)
 		if err != nil {
-			return nil, softIfTemporary(err)
+			return nil, err
 		}
 		for _, r := range rules {
 			if r.Comment == p.cfg.OwnerComment {
@@ -139,43 +138,14 @@ func (p *Provider) Records(ctx context.Context) ([]*endpoint.Endpoint, error) {
 	return out, nil
 }
 
-// ruleEndpoints and ruleVia are the two halves of the record-type to rule-field
-// mapping (A/CNAME in via, AAAA in via_v6). A new record type must also be added
-// to supportedType and to the CNAME-exclusion check in applyOne.
 func ruleEndpoints(profile string, r controld.Rule) []*endpoint.Endpoint {
-	if r.Do != controld.DoSpoof || r.Status != 1 {
-		return nil
-	}
 	var out []*endpoint.Endpoint
-	add := func(typ, target string) {
-		ep := endpoint.NewEndpoint(r.Hostname, typ, target)
+	for _, t := range ruleTargets(r) {
+		ep := endpoint.NewEndpoint(r.Hostname, t.typ, t.value)
 		ep.SetIdentifier = profile
 		out = append(out, ep)
 	}
-	// via carries an IPv4 address or a hostname; tolerate an IPv6 address there too.
-	if r.Via != "" {
-		switch ip := net.ParseIP(r.Via); {
-		case ip == nil:
-			add(endpoint.RecordTypeCNAME, r.Via)
-		case ip.To4() != nil:
-			add(endpoint.RecordTypeA, r.Via)
-		default:
-			add(endpoint.RecordTypeAAAA, r.Via)
-		}
-	}
-	if r.ViaV6 != "" {
-		add(endpoint.RecordTypeAAAA, r.ViaV6)
-	}
 	return out
-}
-
-// ruleVia returns the via and via_v6 fields that encode the per-type targets in state.
-func ruleVia(state map[string]string) (via, viaV6 string) {
-	via, viaV6 = state[endpoint.RecordTypeA], state[endpoint.RecordTypeAAAA]
-	if c := state[endpoint.RecordTypeCNAME]; c != "" {
-		via = strings.TrimSuffix(c, ".")
-	}
-	return via, viaV6
 }
 
 // AdjustEndpoints expands every candidate into one endpoint per target profile
@@ -218,12 +188,6 @@ func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoi
 	return out, nil
 }
 
-// supportedType also guards ApplyChanges: the TXT registry injects owner-marker
-// TXT endpoints there, and Control D has no TXT rules. Run with --registry=noop.
-func supportedType(t string) bool {
-	return t == endpoint.RecordTypeA || t == endpoint.RecordTypeAAAA || t == endpoint.RecordTypeCNAME
-}
-
 // SplitList splits a comma-separated list, trimming blanks and dropping empty entries.
 func SplitList(s string) []string {
 	var out []string
@@ -237,12 +201,8 @@ func SplitList(s string) []string {
 
 type ruleKey struct{ profile, host string }
 
-// edit accumulates the record-type level changes for one rule.
-type edit struct {
-	set map[string]string
-	del map[string]bool
-}
-
+// ApplyChanges errors are plain: the webhook server turns any error into HTTP 500,
+// which ExternalDNS treats as retryable, so a soft/hard split cannot cross that seam.
 func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) error {
 	edits := map[ruleKey]*edit{}
 	get := func(ep *endpoint.Endpoint) *edit {
@@ -277,7 +237,7 @@ func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) erro
 		if _, ok := existing[k.profile]; !ok {
 			rules, err := p.api.ListRules(ctx, k.profile, rootFolder)
 			if err != nil {
-				errs = append(errs, softIfTemporary(err))
+				errs = append(errs, err)
 				if rateLimited(err) {
 					break
 				}
@@ -294,7 +254,7 @@ func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) erro
 			continue
 		}
 		if err := p.applyOne(ctx, k, edits[k], existing[k.profile]); err != nil {
-			errs = append(errs, softIfTemporary(fmt.Errorf("profile %s host %s: %w", k.profile, k.host, err)))
+			errs = append(errs, fmt.Errorf("profile %s host %s: %w", k.profile, k.host, err))
 			// Remaining hostnames would be throttled too; the next sync retries them.
 			if rateLimited(err) {
 				break
@@ -304,52 +264,38 @@ func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) erro
 	return errors.Join(errs...)
 }
 
+// applyOne performs the action reconcile chose; it owns every API call, metric and log line.
 func (p *Provider) applyOne(ctx context.Context, k ruleKey, e *edit, existing map[string]controld.Rule) error {
-	cur, exists := existing[k.host]
-	if exists && cur.Comment != p.cfg.OwnerComment {
-		// Expected with hand-made rules; a hard error would crash-loop the controller.
+	var cur *controld.Rule
+	if r, ok := existing[k.host]; ok {
+		cur = &r
+	}
+	act, err := reconcile(p.cfg.OwnerComment, k.host, cur, e)
+	if err != nil {
+		return err
+	}
+	switch act.kind {
+	case actLeave:
+		// Expected with hand-made rules; failing the sync would only repeat the error.
 		collisionsSkipped.WithLabelValues(k.profile).Inc()
 		log.Warnf("controld: profile %s: %s already has a rule whose comment is not %q; leaving it untouched", k.profile, k.host, p.cfg.OwnerComment)
-		return nil
-	}
-	state := map[string]string{}
-	if exists {
-		for _, ep := range ruleEndpoints(k.profile, cur) {
-			state[ep.RecordType] = ep.Targets[0]
-		}
-	}
-	for typ := range e.del {
-		delete(state, typ)
-	}
-	for typ, t := range e.set {
-		state[typ] = t
-	}
-	if state[endpoint.RecordTypeCNAME] != "" && (state[endpoint.RecordTypeA] != "" || state[endpoint.RecordTypeAAAA] != "") {
-		return errors.New("CNAME cannot coexist with A/AAAA on the same hostname")
-	}
-	if len(state) == 0 {
-		if !exists {
-			return nil
-		}
+	case actCreate:
+		return p.api.CreateRule(ctx, k.profile, act.rule)
+	case actModify:
+		return p.api.ModifyRule(ctx, k.profile, act.rule)
+	case actRecreate:
+		return p.recreate(ctx, k.profile, cur.Hostname, act.rule)
+	case actDelete:
 		return p.api.DeleteRule(ctx, k.profile, cur.Hostname)
+	case actNone:
 	}
-	rule := controld.Rule{Hostname: k.host, Do: controld.DoSpoof, Status: 1, Group: rootFolder, Comment: p.cfg.OwnerComment}
-	rule.Via, rule.ViaV6 = ruleVia(state)
-	if exists {
-		// The API rejects an empty via and ignores an omitted one on PUT, so a
-		// field can only be cleared by recreating the rule (verified live).
-		if (cur.Via != "" && rule.Via == "") || (cur.ViaV6 != "" && rule.ViaV6 == "") {
-			return p.recreate(ctx, k.profile, cur.Hostname, rule)
-		}
-		return p.api.ModifyRule(ctx, k.profile, rule)
-	}
-	return p.api.CreateRule(ctx, k.profile, rule)
+	return nil
 }
 
 // recreate replaces a rule by delete then create, which the API forces when a field
 // must be cleared. Between the calls the hostname is unspoofed, so a failed create
-// is retried once (after Retry-After, capped) and a final failure is counted and
-// reported as soft: the next sync sees no rule and creates it.
+// is retried once (after Retry-After, capped); a final failure is counted and logged,
+// and the next sync sees no rule and creates it. See docs/adr/0001-bounded-recreate-gap.md.
 func (p *Provider) recreate(ctx context.Context, profile, host string, rule controld.Rule) error {
 	if err := p.api.DeleteRule(ctx, profile, host); err != nil {
 		return err
@@ -365,7 +311,7 @@ func (p *Provider) recreate(ctx context.Context, profile, host string, rule cont
 	}
 	recreateFailed.WithLabelValues(profile).Inc()
 	log.Errorf("controld: profile %s: deleted the rule for %s but could not recreate it: %v; the next sync retries", profile, host, err)
-	return extprovider.NewSoftError(fmt.Errorf("rule for %s deleted but not recreated: %w", host, err))
+	return fmt.Errorf("rule for %s deleted but not recreated: %w", host, err)
 }
 
 // retryable is true for transport failures and temporary API errors, not 4xx.
@@ -414,12 +360,4 @@ func hostname(dns string) string { return strings.ToLower(strings.TrimSuffix(dns
 func rateLimited(err error) bool {
 	var ae *controld.APIError
 	return errors.As(err, &ae) && ae.RateLimited()
-}
-
-func softIfTemporary(err error) error {
-	var ae *controld.APIError
-	if errors.As(err, &ae) && ae.Temporary() {
-		return extprovider.NewSoftError(err)
-	}
-	return err
 }
