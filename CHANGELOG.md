@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.2](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.1...v0.1.2) (2026-12-21)
+
+
+### Features
+
+* **controld:** require https for CONTROLD_API_URL ([#26](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/26)) ([1900443](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/1900443f9d7dda861c65bc2db53ab520b044df59))
+
+
+### Bug Fixes
+
+* **controld:** stop the sync after a 429 and surface Retry-After ([#29](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/29)) ([1281a7f](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/1281a7fe7bf2540ca41f044427f586883dd67124))
+* **deps:** update sigs.k8s.io/external-dns digest to fa79535 ([#25](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/25)) ([3dafdd9](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/3dafdd9fac937de4e5bf3e4a0a6cee830c8ee053))
+
 ## [0.1.1](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.0...v0.1.1) (2026-12-21)
 
 
