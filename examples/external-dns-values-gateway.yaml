@@ -1,0 +1,37 @@
+# A dedicated internal-only instance for Gateway API, next to whatever other ExternalDNS instances you run.
+# helm upgrade --install external-dns-controld external-dns/external-dns -n external-dns -f external-dns-values-gateway.yaml
+provider:
+  name: webhook
+  webhook:
+    image:
+      repository: ghcr.io/j0sh3rs/external-dns-controld-webhook
+      tag: "0.1.3" # x-release-please-version
+    env:
+      - name: CONTROLD_API_TOKEN
+        valueFrom:
+          secretKeyRef: { name: controld, key: api-token }
+      # Every published name goes into each default profile; the allow-list stops annotations reaching any other.
+      - name: CONTROLD_PROFILES
+        value: "abc1234x,def5678y"
+      - name: CONTROLD_DEFAULT_PROFILES
+        value: "abc1234x,def5678y"
+      - name: CONTROLD_DOMAIN_FILTER
+        value: "example.com"
+      # Unique per instance when several share a Control D account, or they delete each other's records.
+      - name: CONTROLD_OWNER_COMMENT
+        value: "managed by external-dns/home"
+    livenessProbe:
+      httpGet: { path: /healthz, port: 8080 }
+    readinessProbe:
+      httpGet: { path: /readyz, port: 8080 }
+extraArgs:
+  - --registry=noop
+  - --policy=sync
+  # Only routes attached to the internal Gateway: public names stay out of Control D. Gateway names repeat across
+  # namespaces, so set both flags to match your Gateway.
+  - --gateway-name=internal
+  - --gateway-namespace=gateway
+sources:
+  - gateway-httproute
+domainFilters:
+  - example.com

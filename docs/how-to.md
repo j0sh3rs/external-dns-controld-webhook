@@ -21,10 +21,17 @@ If neither is set, the endpoint is skipped.
 Set `CONTROLD_PROFILES=abc1234x,def5678y`. Unset means every profile on the account.
 Combine with `CONTROLD_DOMAIN_FILTER=example.com` (and ExternalDNS `--domain-filter`) to limit hostnames.
 
-## Run two ExternalDNS instances against one profile
+## Run several instances against one Control D account
 
 Give each webhook a different `CONTROLD_OWNER_COMMENT` (max 64 characters), for example `managed by external-dns/prod`
-and `managed by external-dns/staging`. Rules are owned by exact comment match, so the instances never touch each other.
+and `managed by external-dns/staging`. This is required even when they use different profiles: with `CONTROLD_PROFILES`
+unset every instance reads every profile, and with the same comment each deletes the records the others created.
+
+## Publish internal Gateway API routes only
+
+Use [examples/external-dns-values-gateway.yaml](../examples/external-dns-values-gateway.yaml) with
+[examples/httproute.yaml](../examples/httproute.yaml). `--gateway-name` and `--gateway-namespace` limit the instance to your internal Gateway,
+and a list in `CONTROLD_DEFAULT_PROFILES` publishes each name to every profile in it.
 
 ## A record never appears
 

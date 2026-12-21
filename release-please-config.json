@@ -6,7 +6,11 @@
     ".": {
       "release-type": "go",
       "package-name": "external-dns-controld-webhook",
-      "include-component-in-tag": false
+      "include-component-in-tag": false,
+      "extra-files": [
+        { "type": "generic", "path": "examples/external-dns-values.yaml" },
+        { "type": "generic", "path": "examples/external-dns-values-gateway.yaml" }
+      ]
     }
   }
 }

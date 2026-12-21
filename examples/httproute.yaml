@@ -1,0 +1,18 @@
+# Published to every default profile. The hostname comes from the route; the address comes from the Gateway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: app
+  # Uncomment to publish this route to specific profiles instead of the defaults.
+  # annotations:
+  #   external-dns.kubernetes.io/webhook-controld-profiles: "abc1234x"
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - app.example.com
+  rules:
+    - backendRefs:
+        - name: app
+          port: 80

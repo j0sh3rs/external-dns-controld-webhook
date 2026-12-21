@@ -11,7 +11,7 @@
 | `CONTROLD_OWNER_COMMENT`    | `managed by external-dns`  | Rule comment marking managed rules (max 64 chars, exact match)          |
 | `CONTROLD_DOMAIN_FILTER`    | none                       | Comma-separated domains the webhook may manage                          |
 | `WEBHOOK_LISTEN`            | `127.0.0.1:8888`           | Webhook address. Use `0.0.0.0:8888` only if another pod calls it.       |
-| `HEALTH_LISTEN`             | `:8080`                    | `GET /healthz` address                                                  |
+| `HEALTH_LISTEN`             | `:8080`                    | Address for `/healthz`, `/readyz` and `/metrics`                        |
 
 The process exits at startup if `CONTROLD_API_TOKEN` is empty.
 
@@ -79,6 +79,8 @@ Every record is a root **SPOOF** rule (`do=2`, `status=1`) whose comment is `CON
 ## Ownership
 
 Managed = root rule with comment exactly equal to `CONTROLD_OWNER_COMMENT`. Only those are listed, updated or deleted.
+Instances sharing a Control D account need different comments, or they delete each other's records.
+Alert rules: [examples/alerts.yaml](../examples/alerts.yaml).
 A hostname that has a rule with a different comment is skipped with a warning; the sync does not fail.
 See [explanation](explanation-ownership.md).
 
