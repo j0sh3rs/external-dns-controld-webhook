@@ -18,6 +18,7 @@ package provider
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 
@@ -112,6 +113,12 @@ func reconcile(owner, host string, cur *controld.Rule, e *edit) (action, error) 
 	}
 	for typ, v := range e.set {
 		state[typ] = v
+	}
+	// An empty or root-only target would be written as an empty via, which the API rejects.
+	for typ, v := range state {
+		if strings.TrimSuffix(v, ".") == "" {
+			return action{}, fmt.Errorf("empty %s target", typ)
+		}
 	}
 	if state[endpoint.RecordTypeCNAME] != "" && (state[endpoint.RecordTypeA] != "" || state[endpoint.RecordTypeAAAA] != "") {
 		return action{}, errors.New("CNAME cannot coexist with A/AAAA on the same hostname")

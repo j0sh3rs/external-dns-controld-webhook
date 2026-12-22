@@ -161,6 +161,9 @@ func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoi
 	var out []*endpoint.Endpoint
 	var errs []error
 	for _, ep := range eps {
+		if ep == nil { // a JSON null from the webhook request
+			continue
+		}
 		if !supportedType(ep.RecordType) {
 			log.Warnf("controld: skipping %s %s: unsupported record type", ep.RecordType, ep.DNSName)
 			continue
@@ -263,12 +266,12 @@ func (p *Provider) ApplyChanges(ctx context.Context, changes *plan.Changes) erro
 	var errs []error
 	// UpdateOld is cleared first so a type change (A to CNAME) leaves no stale field behind.
 	for _, ep := range slices.Concat(changes.Delete, changes.UpdateOld) {
-		if supportedType(ep.RecordType) {
+		if ep != nil && supportedType(ep.RecordType) {
 			get(ep).del[ep.RecordType] = true
 		}
 	}
 	for _, ep := range slices.Concat(changes.Create, changes.UpdateNew) {
-		if len(ep.Targets) == 0 || !supportedType(ep.RecordType) {
+		if ep == nil || len(ep.Targets) == 0 || !supportedType(ep.RecordType) {
 			continue
 		}
 		get(ep).set[ep.RecordType] = ep.Targets[0]
