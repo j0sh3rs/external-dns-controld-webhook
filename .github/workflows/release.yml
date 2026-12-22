@@ -10,15 +10,16 @@ on:
         type: string
 
 permissions:
-  contents: write
-  pull-requests: write
-  packages: write
+  contents: read
 
 jobs:
   release-please:
     # A tagged dispatch is a backfill only: release-please could cut a newer release whose outputs the image job would then ignore.
     if: ${{ inputs.tag == '' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # tags and releases
+      pull-requests: write # the release PR
     outputs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
