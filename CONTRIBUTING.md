@@ -25,3 +25,7 @@ probe rules and clean up after themselves. Never commit tokens, profile IDs or r
 
 Merging the release-please PR tags the release and publishes the image to ghcr (signed with cosign). Do not edit
 `CHANGELOG.md` or the version by hand.
+
+After testing a release against an ExternalDNS version, add a row to the compatibility table in the README.
+
+`hack/render-examples.sh` renders the Helm examples (needs `helm`, `yq` and `EXTERNAL_DNS_CHART_VERSION`; CI runs it).

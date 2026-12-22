@@ -17,9 +17,8 @@ provider:
       httpGet: { path: /healthz, port: 8080 }
     readinessProbe:
       httpGet: { path: /readyz, port: 8080 }
-extraArgs:
-  - --registry=noop
-  - --policy=sync
+registry: noop # Control D has no TXT rules; ownership is the rule comment.
+policy: sync
 sources:
   - service
   - ingress

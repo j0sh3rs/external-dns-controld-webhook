@@ -1,0 +1,137 @@
+# ExternalDNS plus the webhook sidecar, deployed with Flux and the bjw-s app-template chart.
+# If you do not already use app-template, prefer external-dns-values.yaml: the upstream chart manages RBAC for you.
+#
+# Before applying, create the token Secret in the same namespace (see secret.yaml):
+#   kubectl -n external-dns create secret generic controld --from-literal=api-token="$CONTROLD_API_TOKEN"
+# Then replace abc1234x and example.com.
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: app-template
+  namespace: external-dns
+spec:
+  interval: 1h
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 5.4.0
+  url: oci://ghcr.io/bjw-s-labs/helm/app-template
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: external-dns-controld
+  namespace: external-dns
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  values:
+    controllers:
+      external-dns-controld:
+        annotations:
+          # Restarts the pod on token rotation if stakater/reloader is installed.
+          secret.reloader.stakater.com/reload: controld
+        containers:
+          app:
+            image:
+              repository: registry.k8s.io/external-dns/external-dns
+              tag: v0.24.0
+            args:
+              - --source=service
+              - --source=ingress
+              - --domain-filter=example.com
+              - --provider=webhook
+              - --webhook-provider-url=http://localhost:8888
+              # Required: Control D has no TXT rules, so ownership is the rule comment.
+              - --registry=noop
+              - --policy=sync
+              - --webhook-provider-write-timeout=30s
+            probes:
+              liveness: &edns-probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /healthz, port: 7979 }
+              readiness: *edns-probe
+            resources:
+              requests: { cpu: 10m, memory: 64Mi }
+              limits: { memory: 256Mi }
+            securityContext: &container-security
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+          webhook:
+            image:
+              repository: ghcr.io/j0sh3rs/external-dns-controld-webhook
+              tag: "0.1.5" # x-release-please-version
+            env:
+              CONTROLD_API_TOKEN:
+                valueFrom:
+                  secretKeyRef: { name: controld, key: api-token }
+              CONTROLD_DEFAULT_PROFILES: abc1234x
+              CONTROLD_DOMAIN_FILTER: example.com
+              # Unique per instance when several share a Control D account.
+              CONTROLD_OWNER_COMMENT: managed by external-dns/home
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /healthz, port: 8080 }
+              # /readyz calls the Control D API, so never use it for liveness.
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /readyz, port: 8080 }
+                  timeoutSeconds: 5
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { memory: 128Mi }
+            securityContext: *container-security
+    defaultPodOptions:
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+    serviceAccount:
+      external-dns-controld: {}
+    # Covers the service and ingress sources. Add rules for any other source you enable.
+    rbac:
+      roles:
+        external-dns-controld:
+          type: ClusterRole
+          rules:
+            - apiGroups: [""]
+              resources: ["pods", "services"]
+              verbs: ["get", "watch", "list"]
+            - apiGroups: [""]
+              resources: ["nodes"]
+              verbs: ["list", "watch"]
+            - apiGroups: ["discovery.k8s.io"]
+              resources: ["endpointslices"]
+              verbs: ["get", "watch", "list"]
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["ingresses"]
+              verbs: ["get", "watch", "list"]
+      bindings:
+        external-dns-controld:
+          type: ClusterRoleBinding
+          roleRef:
+            identifier: external-dns-controld
+          subjects:
+            - identifier: external-dns-controld
+    service:
+      app:
+        controller: external-dns-controld
+        ports:
+          http:
+            port: 7979
+          webhook:
+            port: 8080

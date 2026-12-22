@@ -1,5 +1,7 @@
 # external-dns-controld-webhook
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/j0sh3rs/external-dns-controld-webhook/badge)](https://scorecard.dev/viewer/?uri=github.com/j0sh3rs/external-dns-controld-webhook)
+
 An out-of-tree [ExternalDNS webhook provider](https://kubernetes-sigs.github.io/external-dns/latest/docs/tutorials/webhook-provider/)
 that publishes Kubernetes hostnames as [Control D custom rules](https://docs.controld.com/docs/custom-rules), per profile.
 Works with private targets (RFC1918 addresses) as well as public ones.
@@ -30,6 +32,7 @@ Step-by-step: [tutorial](docs/tutorial-first-record.md).
 | Look up env vars, annotations, record mapping, errors | [Reference](docs/reference.md)                     |
 | Understand why ownership is a comment, not a folder | [Explanation](docs/explanation-ownership.md)         |
 | Copy manifests                                 | [`examples/`](examples/)                                  |
+| Deploy with Flux and bjw-s app-template        | [`app-template-flux.yaml`](examples/app-template-flux.yaml) |
 
 ## Requirements
 
@@ -40,8 +43,25 @@ Step-by-step: [tutorial](docs/tutorial-first-record.md).
 ## Image
 
 The release workflow publishes `ghcr.io/j0sh3rs/external-dns-controld-webhook` with tags `X.Y.Z` (no leading `v`),
-`X.Y` and `latest`. Nothing is published until the first release PR is merged; the examples reference `0.1.0`, so
-adjust it to the first release. Always pin an `X.Y.Z` tag, not `latest`.
+`X.Y` and `latest`, for `linux/amd64` and `linux/arm64`, with an SBOM and build provenance. Pin an `X.Y.Z` tag,
+not `latest`.
+
+Images are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one:
+
+```bash
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/j0sh3rs/external-dns-controld-webhook/.github/workflows/release.yml@refs/heads/main \
+  ghcr.io/j0sh3rs/external-dns-controld-webhook:0.1.5
+```
+
+## Compatibility
+
+| Webhook | ExternalDNS | How it was checked |
+| ------- | ----------- | ------------------ |
+| `0.1.5` | `v0.24.0`   | Running in a cluster: records created and resolved through Control D |
+
+Releases and ExternalDNS versions not listed have not been tested.
 
 ## Development
 

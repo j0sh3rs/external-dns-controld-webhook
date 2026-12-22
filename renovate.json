@@ -1,6 +1,10 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests", "customManagers:githubActionsVersions"],
+  "ignorePaths": ["**/node_modules/**", "**/vendor/**", "**/testdata/**"],
+  "flux": {
+    "managerFilePatterns": ["/^examples/app-template-flux\\.yaml$/"]
+  },
   "packageRules": [
     {
       "description": "Automerge non-major updates (Go modules, GitHub Actions, Docker) once required checks pass; majors stay manual",
@@ -23,6 +27,16 @@
       "description": "ExternalDNS is pinned to unreleased upstream commits, so a person reads each bump",
       "matchPackageNames": ["sigs.k8s.io/external-dns"],
       "automerge": false
+    },
+    {
+      "description": "Base image updates change the shipped image, so they must cut a release",
+      "matchManagers": ["dockerfile"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "release-please writes this project's own image tag into the examples",
+      "matchPackageNames": ["ghcr.io/j0sh3rs/external-dns-controld-webhook"],
+      "enabled": false
     }
   ]
 }

@@ -3,6 +3,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Weekly, so govulncheck and the image scan catch new advisories when nothing is being merged.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,6 +16,8 @@ env:
   GOVULNCHECK_VERSION: v1.11.0
   # renovate: datasource=github-releases depName=golangci/golangci-lint
   GOLANGCI_LINT_VERSION: v2.16.0
+  # renovate: datasource=helm depName=external-dns registryUrl=https://kubernetes-sigs.github.io/external-dns/
+  EXTERNAL_DNS_CHART_VERSION: 1.24.0
 
 jobs:
   test:
@@ -28,8 +34,17 @@ jobs:
         run: |
           bad=$(go list -deps ./... | grep -E '^(k8s\.io/client-go|k8s\.io/api/|k8s\.io/apimachinery/pkg/apis|sigs\.k8s\.io/controller-runtime|sigs\.k8s\.io/external-dns/(source|pkg/apis|pkg/events))(/|$)' || true)
           [ -z "$bad" ] || { echo "$bad"; exit 1; }
+      - name: helm examples render
+        run: hack/render-examples.sh
       - name: image builds
         run: docker build -t webhook:ci .
+      - name: image scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: webhook:ci
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
 
   lint:
     runs-on: ubuntu-latest
