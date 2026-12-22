@@ -6,6 +6,9 @@ Please report suspected vulnerabilities privately through GitHub's
 [private vulnerability reporting](https://github.com/j0sh3rs/external-dns-controld-webhook/security/advisories/new)
 rather than a public issue. Include the version, what you observed and, if you can, how to reproduce it.
 
+You should get a first response within 14 days. Once a report is confirmed, the fix ships in a new release and is
+disclosed in a GitHub security advisory that credits you, unless you prefer otherwise.
+
 ## Scope
 
 This webhook holds a Control D API token with write access to your profiles. The areas that matter most:

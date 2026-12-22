@@ -15,6 +15,12 @@ go build ./... && go vet ./... && go test -race ./...
 golangci-lint run ./...
 ```
 
+New behaviour and bug fixes ship with tests. Parsers of untrusted input also get a Go fuzz test; to run one:
+
+```bash
+go test -run '^$' -fuzz '^FuzzReconcile$' -fuzztime 30s ./internal/provider
+```
+
 Also keep the import boundary clean (the output must be empty); see the README for the command.
 
 Live tests need a real token and a scratch profile and are excluded by default (`-tags live`). They create and delete
@@ -24,7 +30,8 @@ probe rules and clean up after themselves. Never commit tokens, profile IDs or r
 ## Releases
 
 Merging the release-please PR tags the release and publishes the image to ghcr (signed with cosign). Do not edit
-`CHANGELOG.md` or the version by hand.
+`CHANGELOG.md` or the version by hand. The GitHub release stays a draft until the image job has attached its
+provenance; if that job fails, re-run it.
 
 After testing a release against an ExternalDNS version, add a row to the compatibility table in the README.
 
