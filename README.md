@@ -55,6 +55,14 @@ cosign verify \
   ghcr.io/j0sh3rs/external-dns-controld-webhook:0.1.5
 ```
 
+Releases after `0.1.6` also carry a GitHub provenance attestation, attached to the release as `*.intoto.jsonl`.
+To check that an image was built by this repository's workflow (replace `X.Y.Z`):
+
+```bash
+gh attestation verify oci://ghcr.io/j0sh3rs/external-dns-controld-webhook:X.Y.Z \
+  --repo j0sh3rs/external-dns-controld-webhook
+```
+
 ## Compatibility
 
 | Webhook | ExternalDNS | How it was checked |
