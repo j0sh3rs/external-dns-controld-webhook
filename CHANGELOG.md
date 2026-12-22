@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.5...v0.1.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* **examples:** set policy as a chart value and add adoption assets ([#57](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/57)) ([f05dbb3](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/f05dbb323f56aa4a3ae25982e486889137809d3e))
+
 ## [0.1.5](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.4...v0.1.5) (2026-12-21)
 
 
