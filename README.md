@@ -1,6 +1,6 @@
 # external-dns-controld-webhook
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/j0sh3rs/external-dns-controld-webhook/badge)](https://scorecard.dev/viewer/?uri=github.com/j0sh3rs/external-dns-controld-webhook)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/j0sh3rs/external-dns-controld-webhook/badge)](https://scorecard.dev/viewer/?uri=github.com/j0sh3rs/external-dns-controld-webhook) [![OpenSSF Baseline](https://www.bestpractices.dev/projects/18622/baseline)](https://www.bestpractices.dev/projects/18622)
 
 An out-of-tree [ExternalDNS webhook provider](https://kubernetes-sigs.github.io/external-dns/latest/docs/tutorials/webhook-provider/)
 that publishes Kubernetes hostnames as [Control D custom rules](https://docs.controld.com/docs/custom-rules), per profile.
