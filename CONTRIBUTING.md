@@ -27,6 +27,14 @@ Live tests need a real token and a scratch profile and are excluded by default (
 probe rules and clean up after themselves. Never commit tokens, profile IDs or real hostnames: use `abc1234x` and
 `example.com` in docs, examples and tests.
 
+## Code review
+
+Code review requirements live in
+[the ADR](docs/adr/0002-code-review-requirements.md): what a review must
+establish, how heavy the review is, and who approves. Today the author merges
+their own change after reviewing it; the rules are written for the day a
+second reviewer exists.
+
 ## Quality checks
 
 | Kind | Tool | When | Results |
