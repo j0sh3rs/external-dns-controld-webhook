@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.7...v0.1.8) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** update sigs.k8s.io/external-dns digest to 99ae4bf ([#66](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/66)) ([76759cb](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/76759cbeacaa952510f903c036eaf27d78f8368a))
+
 ## [0.1.7](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.6...v0.1.7) (2026-12-22)
 
 
