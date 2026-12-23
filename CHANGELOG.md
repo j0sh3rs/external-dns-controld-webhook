@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.6...v0.1.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **provider:** reject null endpoints and empty targets ([#62](https://github.com/j0sh3rs/external-dns-controld-webhook/issues/62)) ([858460e](https://github.com/j0sh3rs/external-dns-controld-webhook/commit/858460ec4e78c658a0ec52f91b2bc7bc409c6c0c))
+
 ## [0.1.6](https://github.com/j0sh3rs/external-dns-controld-webhook/compare/v0.1.5...v0.1.6) (2026-12-22)
 
 
