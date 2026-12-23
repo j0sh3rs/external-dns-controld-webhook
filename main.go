@@ -33,13 +33,22 @@ import (
 )
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// run serves until ctx is cancelled or a listener fails.
+func run(ctx context.Context) error {
 	token := os.Getenv("CONTROLD_API_TOKEN")
 	if token == "" {
-		log.Fatal("CONTROLD_API_TOKEN is required")
+		return errors.New("CONTROLD_API_TOKEN is required")
 	}
 	apiURL := env("CONTROLD_API_URL", "https://api.controld.com")
 	if err := controld.ValidateBaseURL(apiURL); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	client := controld.NewClient(apiURL, token, &http.Client{Timeout: 30 * time.Second})
 	p, err := provider.New(client, provider.Config{
@@ -49,16 +58,14 @@ func main() {
 		DomainFilter:    provider.SplitList(os.Getenv("CONTROLD_DOMAIN_FILTER")),
 	})
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+	failed := make(chan error, 2)
 	health := &http.Server{Addr: env("HEALTH_LISTEN", ":8080"), Handler: server.HealthHandler(p.Ready), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := health.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
+			failed <- err
 		}
 	}()
 
@@ -72,11 +79,15 @@ func main() {
 	go func() {
 		log.Infof("controld webhook listening on %s", webhook.Addr)
 		if err := webhook.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
+			failed <- err
 		}
 	}()
 
-	<-ctx.Done()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
 	// Drain so an in-flight ApplyChanges can finish its delete-then-create instead of
 	// leaving a hostname without a rule; capped below the default 30s pod grace period.
 	sctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
@@ -85,6 +96,7 @@ func main() {
 		log.Errorf("webhook shutdown: %v", err)
 	}
 	_ = health.Shutdown(sctx)
+	return nil
 }
 
 func env(key, def string) string {
