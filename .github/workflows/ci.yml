@@ -27,7 +27,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - run: go build ./... && go vet ./... && go test -race ./...
+      - run: go build ./... && go vet ./... && go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: coverage floor
+        run: |
+          total=$(go tool cover -func=coverage.out | awk 'END { sub("%", "", $NF); print $NF }')
+          echo "Statement coverage: ${total}% (floor 90%)" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v t="$total" 'BEGIN { exit !(t >= 90) }'
       - name: govulncheck
         run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
       - name: webhook import boundary
