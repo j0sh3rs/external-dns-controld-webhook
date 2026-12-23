@@ -93,6 +93,7 @@ func TestWebhookContract(t *testing.T) {
 	}
 
 	r := post("/adjustendpoints", `[{"dnsName":"b.example.com","recordType":"A","targets":["5.6.7.8"]}]`)
+	defer func() { _ = r.Body.Close() }()
 	assert.Equal(t, http.StatusOK, r.StatusCode)
 	var adjusted []*endpoint.Endpoint
 	require.NoError(t, json.NewDecoder(r.Body).Decode(&adjusted))
@@ -100,6 +101,7 @@ func TestWebhookContract(t *testing.T) {
 	assert.Equal(t, "p1", adjusted[0].SetIdentifier)
 
 	r = post("/records", `{"Create":[{"dnsName":"b.example.com","recordType":"A","targets":["5.6.7.8"],"setIdentifier":"p1"}]}`)
+	defer func() { _ = r.Body.Close() }()
 	assert.Equal(t, http.StatusNoContent, r.StatusCode)
 	require.NotNil(t, fp.applied)
 	assert.Equal(t, "b.example.com", fp.applied.Create[0].DNSName)

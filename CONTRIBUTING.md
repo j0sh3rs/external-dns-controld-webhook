@@ -27,6 +27,18 @@ Live tests need a real token and a scratch profile and are excluded by default (
 probe rules and clean up after themselves. Never commit tokens, profile IDs or real hostnames: use `abc1234x` and
 `example.com` in docs, examples and tests.
 
+## Quality checks
+
+| Kind | Tool | When | Results |
+| ---- | ---- | ---- | ------- |
+| Static | `go vet`, `golangci-lint` (with `gosec`, `errorlint`, `bodyclose`) | every PR | `ci` checks |
+| Static, security | CodeQL (Go and Actions) | every PR, `main`, weekly | code scanning |
+| Static, dependencies | `govulncheck`, image scan | every PR, weekly | `ci` checks |
+| Dynamic | tests with the race detector and assertions | every PR | `ci` checks |
+| Dynamic | Go fuzzing, 30s per target | every PR, weekly | `fuzz` checks |
+
+Fix confirmed findings of medium severity or higher before the next release.
+
 ## Releases
 
 Merging the release-please PR tags the release and publishes the image to ghcr (signed with cosign). Do not edit
