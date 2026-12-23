@@ -1,6 +1,7 @@
 name: fuzz
-# Seed inputs already run in `go test` on every PR; this searches for new ones.
+# Seed inputs already run in `go test`; this searches for new ones on every change and weekly.
 on:
+  pull_request:
   schedule:
     - cron: "53 6 * * 1"
   workflow_dispatch:
