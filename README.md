@@ -31,6 +31,8 @@ Step-by-step: [tutorial](docs/tutorial-first-record.md).
 | Target several profiles, run two instances, debug a missing record | [How-to guides](docs/how-to.md)       |
 | Look up env vars, annotations, record mapping, errors | [Reference](docs/reference.md)                     |
 | Understand why ownership is a comment, not a folder | [Explanation](docs/explanation-ownership.md)         |
+| Understand the architecture and what the project guarantees | [Architecture](docs/explanation-architecture.md), [Assurance](docs/explanation-assurance.md) |
+| Learn how changes are reviewed and how the project is governed | [Governance](GOVERNANCE.md), [Review requirements](docs/adr/0002-code-review-requirements.md) |
 | Copy manifests                                 | [`examples/`](examples/)                                  |
 | Deploy with Flux and bjw-s app-template        | [`app-template-flux.yaml`](examples/app-template-flux.yaml) |
 
