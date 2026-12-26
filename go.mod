@@ -6,7 +6,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
-	sigs.k8s.io/external-dns v0.24.1-0.20261223102204-99ae4bfb989e
+	sigs.k8s.io/external-dns v0.24.1-0.20261225153414-a7cba1f69227
 )
 
 require (
